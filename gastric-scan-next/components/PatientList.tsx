@@ -249,24 +249,24 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
   return (
     <div className="flex flex-col h-full w-full bg-[#0b0b0d]">
       {/* Sidebar Header */}
-      <div className="h-10 shrink-0 border-b border-white/5 flex items-center justify-between px-3 bg-[#0b0b0d]">
-        <span className="flex items-center gap-2 text-[11px] font-bold text-gray-300 uppercase tracking-widest">
-          <Database size={12} className="text-blue-500" /> 
+      <div className="h-11 shrink-0 border-b border-white/5 flex items-center justify-between px-3 bg-[#0b0b0d]">
+        <span className="flex items-center gap-2 text-xs font-bold text-gray-300 uppercase tracking-widest">
+          <Database size={14} className="text-blue-500" /> 
           {t.cohort.title}
         </span>
-        <span className="text-[9px] font-mono text-gray-500">
-          CASES: {groupedPatients.length}
+        <span className="text-[10px] font-mono text-gray-500 bg-white/5 px-2 py-0.5 rounded">
+          {groupedPatients.length}
         </span>
       </div>
 
       {/* Search */}
       <div className="p-3 border-b border-white/5 bg-[#0b0b0d]">
         <div className="relative group">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-blue-500 transition-colors" size={12} />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-blue-500 transition-colors" size={14} />
           <input 
             type="text" 
             placeholder={t.cohort.search} 
-            className="w-full bg-[#18181b] border border-border-col text-gray-200 text-xs rounded pl-8 pr-2 py-1.5 focus:outline-none focus:border-blue-500/50 focus:bg-[#202024] transition-all placeholder:text-gray-600 font-mono"
+            className="w-full bg-[#18181b] border border-border-col text-gray-200 text-sm rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:border-blue-500/50 focus:bg-[#202024] transition-all placeholder:text-gray-600 font-mono"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
           />
@@ -311,31 +311,31 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
                   <div 
                     onClick={() => toggleGroup(groupKey)}
                     className={`
-                        flex items-center justify-between px-3 py-2 cursor-pointer select-none transition-colors
+                        flex items-center justify-between px-3 py-2.5 cursor-pointer select-none transition-colors
                         ${isGroupSelected ? 'bg-blue-500/5' : 'hover:bg-white/5'}
                     `}
                   >
                     <div className="flex items-center gap-2 overflow-hidden">
-                        {isExpanded ? <ChevronDown size={12} className="text-gray-500" /> : <ChevronRight size={12} className="text-gray-500" />}
-                        <Folder size={12} className={isGroupSelected ? "text-blue-400" : "text-gray-600"} />
-                        <span className={`text-[11px] font-mono truncate ${isGroupSelected ? 'text-gray-200' : 'text-gray-400'}`}>
+                        {isExpanded ? <ChevronDown size={14} className="text-gray-500" /> : <ChevronRight size={14} className="text-gray-500" />}
+                        <Folder size={14} className={isGroupSelected ? "text-blue-400" : "text-gray-600"} />
+                        <span className={`text-xs font-mono truncate ${isGroupSelected ? 'text-gray-200' : 'text-gray-400'}`}>
                             {cohortYear === '2019' ? `Patient ${group.baseId}` : group.baseId}
                         </span>
                     </div>
                     <div className="flex items-center gap-1.5">
                         {/* T分期标签 */}
                         {groupTStage && (
-                            <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded ${groupStageColors.bg} ${groupStageColors.text} border ${groupStageColors.border}`}>
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${groupStageColors.bg} ${groupStageColors.text} border ${groupStageColors.border}`}>
                                 {groupTStage}
                             </span>
                         )}
                         <span className={`
-                            text-[8px] font-bold px-1 py-0.5 rounded-sm uppercase
+                            text-[9px] font-bold px-1.5 py-0.5 rounded-sm uppercase
                             ${group.groupType === 'NAC' ? 'text-pink-500 bg-pink-500/10' : 'text-indigo-500 bg-indigo-500/10'}
                         `}>
                             {group.groupType === 'NAC' ? 'NAC' : 'SURG'}
                         </span>
-                        <span className="text-[9px] text-gray-600 bg-white/5 px-1.5 rounded-full">
+                        <span className="text-[10px] text-gray-600 bg-white/5 px-1.5 py-0.5 rounded-full">
                             {group.items.length}
                         </span>
                     </div>
@@ -353,37 +353,37 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
                                     key={uniqueKey}
                                     onClick={() => onSelect(p)}
                                     className={`
-                                        flex items-center gap-3 pl-8 pr-3 py-2 cursor-pointer border-l-2 transition-all
+                                        flex items-center gap-3 pl-9 pr-3 py-2.5 cursor-pointer border-l-2 transition-all
                                         ${isSelected 
                                             ? 'border-blue-500 bg-blue-500/10 text-blue-100' 
                                             : 'border-transparent text-gray-500 hover:text-gray-300 hover:bg-white/5'}
                                     `}
                                 >
-                                    <FileImage size={10} className="shrink-0" />
+                                    <FileImage size={12} className="shrink-0" />
                                     
                                     <div className="flex flex-col min-w-0 flex-1">
-                                        <span className="text-[10px] font-mono truncate">
+                                        <span className="text-xs font-mono truncate">
                                             {p.id_short}
                                         </span>
                                         {p.clinical && (
-                                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                                                 {/* 病理分期 */}
                                                 {p.clinical.pathology.pT && (
-                                                    <span className="text-[7px] bg-blue-500/20 text-blue-400 px-1 rounded border border-blue-500/30">
+                                                    <span className="text-[8px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded border border-blue-500/30">
                                                         pT{p.clinical.pathology.pT}
                                                     </span>
                                                 )}
                                                 {p.clinical.pathology.pN && (
-                                                    <span className="text-[7px] bg-purple-500/20 text-purple-400 px-1 rounded border border-purple-500/30">
+                                                    <span className="text-[8px] bg-purple-500/20 text-purple-400 px-1.5 py-0.5 rounded border border-purple-500/30">
                                                         pN{p.clinical.pathology.pN}
                                                     </span>
                                                 )}
                                                 {/* 生物标志物 */}
                                                 {p.clinical.biomarkers.cea_positive && (
-                                                    <span className="text-[7px] bg-red-500/20 text-red-400 px-1 rounded border border-red-500/30">CEA+</span>
+                                                    <span className="text-[8px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded border border-red-500/30">CEA+</span>
                                                 )}
                                                 {p.clinical.biomarkers.ca199_positive && (
-                                                    <span className="text-[7px] bg-red-500/20 text-red-400 px-1 rounded border border-red-500/30">CA199+</span>
+                                                    <span className="text-[8px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded border border-red-500/30">CA199+</span>
                                                 )}
                                             </div>
                                         )}
