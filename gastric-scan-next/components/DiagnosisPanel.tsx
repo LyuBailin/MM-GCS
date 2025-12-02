@@ -43,9 +43,8 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
 
   // 加载边界分析
   const loadBoundaryAnalysis = useCallback(async () => {
-    // 使用 overlay_url 作为标注文件路径
-    if (!patient?.image_url || !patient?.overlay_url) {
-      setBoundaryError('Missing image or overlay');
+    if (!patient?.id_short) {
+      setBoundaryError('No patient selected');
       return;
     }
     
@@ -53,24 +52,29 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
     setBoundaryError(null);
     
     try {
-      // 从 URL 提取文件路径
-      const imagePath = patient.image_url.replace('/api/image?path=', '');
-      const overlayPath = patient.overlay_url.replace('/api/image?path=', '');
+      // 从 id_short 提取 image_name，例如 "Surgery_4M_1480337 (1)" -> "Surgery_4M_1480337 (1).jpg"
+      const imageName = `${patient.id_short}.jpg`;
       
       const response = await fetch('http://localhost:8001/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          image_path: decodeURIComponent(imagePath),
-          annotation_path: decodeURIComponent(overlayPath)
+          patient_id: patient.patient_id || patient.id_short,
+          image_name: imageName
         })
       });
       
       if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.detail || `API error: ${response.status}`);
       }
       
       const data = await response.json();
+      
+      if (!data.success) {
+        throw new Error(data.error || 'Analysis failed');
+      }
+      
       setBoundaryAnalysis({
         visualization_base64: data.visualization_base64,
         sii: data.metrics?.sii || 0,
@@ -85,7 +89,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
     } finally {
       setIsBoundaryLoading(false);
     }
-  }, [patient?.image_url, patient?.overlay_url]);
+  }, [patient?.id_short, patient?.patient_id]);
 
   // 当展开报告时自动加载边界分析
   useEffect(() => {
@@ -404,11 +408,11 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                             </div>
 
                             {/* Report Text - Large */}
-                            <div className="bg-black/60 rounded-xl border border-neutral-700/50 overflow-hidden flex-1">
+                            <div className="bg-black/60 rounded-xl border border-neutral-700/50 overflow-hidden flex-1 min-h-[320px]">
                                 <div className="px-3 py-2 border-b border-neutral-700/50 bg-neutral-800/50">
                                     <span className="text-xs text-gray-400 uppercase tracking-wider">Detailed Report</span>
                                 </div>
-                                <div className="p-4 h-64 overflow-y-auto custom-scrollbar">
+                                <div className="p-4 h-80 overflow-y-auto custom-scrollbar">
                                     <pre className="font-mono text-sm leading-relaxed text-gray-300 whitespace-pre-wrap">{reportText}</pre>
                                 </div>
                             </div>
@@ -565,8 +569,8 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                             <div className="text-[8px] text-gray-500">BCI</div>
                                             <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.bci > 0.5 ? 'text-red-400' : 'text-amber-400') : 'text-gray-600'}`}>
                                                 {boundaryAnalysis ? boundaryAnalysis.bci.toFixed(2) : '--'}
-                                            </div>
-                                        </div>
+                                                </div>
+                                                </div>
                                         <div className="text-center p-1.5 bg-white/5 rounded">
                                             <div className="text-[8px] text-gray-500">CRI</div>
                                             <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.cri > 0.5 ? 'text-red-400' : 'text-blue-400') : 'text-gray-600'}`}>
