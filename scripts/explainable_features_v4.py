@@ -232,6 +232,252 @@ class ExplainableFeatureExtractorV4:
             'minor_axis_mm': float(minor_axis_mm),
         }
     
+    # ==================== 傅立叶边界描述子分析 ====================
+    
+    def compute_fourier_descriptors(self, contour: np.ndarray, num_descriptors: int = 32) -> Dict:
+        """
+        傅立叶边界描述子分析 (Fourier Boundary Descriptors)
+        
+        原理：
+        1. 将轮廓转换为复数序列 z(t) = x(t) + i*y(t)
+        2. 对复数序列进行 FFT 变换得到傅立叶描述子
+        3. 低频分量描述整体形状，高频分量描述细节/不规则性
+        
+        临床意义：
+        - 恶性肿瘤边界通常更不规则，高频能量占比更高
+        - 良性肿瘤边界通常更光滑，低频能量占主导
+        
+        Returns:
+            Dict 包含：
+            - fourier_coefficients: 归一化的傅立叶系数
+            - low_freq_energy: 低频能量占比 (前 1/4 系数)
+            - high_freq_energy: 高频能量占比 (后 1/4 系数)
+            - mid_freq_energy: 中频能量占比
+            - shape_complexity: 形状复杂度指标
+            - boundary_roughness: 边界粗糙度
+            - dominant_frequencies: 主要频率成分
+            - spectral_entropy: 频谱熵（描述频率分布的均匀性）
+        """
+        # 中心化轮廓
+        centroid = np.mean(contour, axis=0)
+        centered = contour - centroid
+        
+        # 转换为复数序列
+        z = centered[:, 0] + 1j * centered[:, 1]
+        
+        # FFT 变换
+        fft_coeffs = np.fft.fft(z)
+        
+        # 归一化（除以 DC 分量使其尺度不变）
+        dc_component = np.abs(fft_coeffs[0])
+        if dc_component > 1e-6:
+            normalized_coeffs = fft_coeffs / dc_component
+        else:
+            normalized_coeffs = fft_coeffs
+        
+        # 取幅度谱（只取正频率部分）
+        n = len(fft_coeffs)
+        magnitudes = np.abs(normalized_coeffs[1:n//2])  # 排除 DC
+        
+        # 能量分布分析
+        total_energy = np.sum(magnitudes ** 2)
+        
+        if total_energy > 1e-6:
+            # 划分频段
+            n_freqs = len(magnitudes)
+            low_cutoff = n_freqs // 4
+            high_cutoff = 3 * n_freqs // 4
+            
+            low_freq_energy = np.sum(magnitudes[:low_cutoff] ** 2) / total_energy
+            mid_freq_energy = np.sum(magnitudes[low_cutoff:high_cutoff] ** 2) / total_energy
+            high_freq_energy = np.sum(magnitudes[high_cutoff:] ** 2) / total_energy
+            
+            # 形状复杂度：高频能量与低频能量的比值
+            shape_complexity = high_freq_energy / (low_freq_energy + 1e-6)
+            
+            # 边界粗糙度：高频分量的标准差
+            boundary_roughness = np.std(magnitudes[high_cutoff:]) if len(magnitudes[high_cutoff:]) > 0 else 0
+            
+            # 主要频率成分（能量最高的前 5 个频率）
+            sorted_indices = np.argsort(magnitudes)[::-1]
+            dominant_frequencies = sorted_indices[:5].tolist()
+            dominant_magnitudes = magnitudes[sorted_indices[:5]].tolist()
+            
+            # 频谱熵 (Spectral Entropy)
+            # 高熵 = 频率分布均匀 = 复杂边界
+            # 低熵 = 频率集中 = 简单边界
+            power_spectrum = magnitudes ** 2
+            power_spectrum_norm = power_spectrum / (np.sum(power_spectrum) + 1e-10)
+            spectral_entropy = -np.sum(power_spectrum_norm * np.log2(power_spectrum_norm + 1e-10))
+            max_entropy = np.log2(len(power_spectrum))
+            normalized_entropy = spectral_entropy / max_entropy if max_entropy > 0 else 0
+            
+        else:
+            low_freq_energy = 1.0
+            mid_freq_energy = 0.0
+            high_freq_energy = 0.0
+            shape_complexity = 0.0
+            boundary_roughness = 0.0
+            dominant_frequencies = []
+            dominant_magnitudes = []
+            normalized_entropy = 0.0
+        
+        # 提取前 num_descriptors 个傅立叶描述子（用于形状重建）
+        fd = normalized_coeffs[:num_descriptors]
+        
+        # 计算重建误差（衡量描述子的充分性）
+        reconstructed = np.fft.ifft(np.concatenate([fd, np.zeros(n - num_descriptors)]))
+        reconstruction_error = np.mean(np.abs(z - reconstructed))
+        
+        return {
+            'fourier_descriptors': np.abs(fd).tolist(),
+            'low_freq_energy': float(low_freq_energy),
+            'mid_freq_energy': float(mid_freq_energy),
+            'high_freq_energy': float(high_freq_energy),
+            'shape_complexity': float(shape_complexity),
+            'boundary_roughness': float(boundary_roughness),
+            'dominant_frequencies': dominant_frequencies,
+            'dominant_magnitudes': dominant_magnitudes,
+            'spectral_entropy': float(normalized_entropy),
+            'reconstruction_error': float(reconstruction_error),
+            'total_energy': float(total_energy),
+            # 临床相关指标
+            'irregularity_index': float(high_freq_energy + 0.5 * mid_freq_energy),  # 不规则性指数
+            'smoothness_index': float(low_freq_energy),  # 平滑度指数
+        }
+    
+    def visualize_fourier_analysis(
+        self, 
+        contour: np.ndarray, 
+        fourier_result: Dict,
+        save_path: Optional[str] = None
+    ) -> np.ndarray:
+        """
+        傅立叶分析可视化
+        
+        包含：
+        1. 原始轮廓 vs 傅立叶重建轮廓
+        2. 频谱图
+        3. 能量分布饼图
+        4. 形状复杂度指标
+        """
+        fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+        plt.style.use('dark_background')
+        fig.patch.set_facecolor('#1a1a2e')
+        
+        for ax in axes.flat:
+            ax.set_facecolor('#16213e')
+        
+        # 1. 原始轮廓
+        ax1 = axes[0, 0]
+        ax1.plot(contour[:, 0], contour[:, 1], 'c-', linewidth=2, label='Original')
+        ax1.set_aspect('equal')
+        ax1.invert_yaxis()
+        ax1.set_title('Tumor Boundary Contour', color='white', fontsize=12)
+        ax1.set_xlabel('X (pixels)', color='gray')
+        ax1.set_ylabel('Y (pixels)', color='gray')
+        ax1.tick_params(colors='gray')
+        
+        # 2. 傅立叶频谱
+        ax2 = axes[0, 1]
+        fd = fourier_result['fourier_descriptors']
+        freqs = np.arange(len(fd))
+        colors = plt.cm.viridis(np.linspace(0, 1, len(fd)))
+        ax2.bar(freqs, fd, color=colors, alpha=0.8)
+        ax2.set_title('Fourier Descriptor Spectrum', color='white', fontsize=12)
+        ax2.set_xlabel('Frequency Component', color='gray')
+        ax2.set_ylabel('Magnitude', color='gray')
+        ax2.tick_params(colors='gray')
+        
+        # 标注主要频率
+        for i, (freq, mag) in enumerate(zip(
+            fourier_result['dominant_frequencies'][:3],
+            fourier_result['dominant_magnitudes'][:3]
+        )):
+            ax2.annotate(f'f{freq}', (freq, fd[freq] if freq < len(fd) else 0), 
+                        color='yellow', fontsize=9, ha='center')
+        
+        # 3. 能量分布
+        ax3 = axes[1, 0]
+        energies = [
+            fourier_result['low_freq_energy'],
+            fourier_result['mid_freq_energy'],
+            fourier_result['high_freq_energy']
+        ]
+        labels = ['Low Freq\n(Shape)', 'Mid Freq\n(Detail)', 'High Freq\n(Irregularity)']
+        colors_pie = ['#00d4aa', '#ffd93d', '#ff6b6b']
+        explode = (0, 0, 0.1)  # 突出高频
+        
+        wedges, texts, autotexts = ax3.pie(
+            energies, labels=labels, colors=colors_pie, explode=explode,
+            autopct='%1.1f%%', startangle=90,
+            textprops={'color': 'white', 'fontsize': 10}
+        )
+        ax3.set_title('Frequency Energy Distribution', color='white', fontsize=12)
+        
+        # 4. 指标面板
+        ax4 = axes[1, 1]
+        ax4.axis('off')
+        
+        # 创建指标表格
+        metrics = [
+            ('Shape Complexity', f"{fourier_result['shape_complexity']:.3f}", 
+             'red' if fourier_result['shape_complexity'] > 0.3 else 'green'),
+            ('Boundary Roughness', f"{fourier_result['boundary_roughness']:.4f}",
+             'red' if fourier_result['boundary_roughness'] > 0.1 else 'green'),
+            ('Spectral Entropy', f"{fourier_result['spectral_entropy']:.3f}",
+             'yellow' if fourier_result['spectral_entropy'] > 0.7 else 'green'),
+            ('Irregularity Index', f"{fourier_result['irregularity_index']:.3f}",
+             'red' if fourier_result['irregularity_index'] > 0.4 else 'green'),
+            ('Smoothness Index', f"{fourier_result['smoothness_index']:.3f}",
+             'green' if fourier_result['smoothness_index'] > 0.6 else 'yellow'),
+        ]
+        
+        y_pos = 0.9
+        ax4.text(0.5, 0.98, 'FOURIER ANALYSIS METRICS', 
+                ha='center', va='top', fontsize=14, color='cyan', fontweight='bold',
+                transform=ax4.transAxes)
+        
+        for name, value, color in metrics:
+            ax4.text(0.1, y_pos, name + ':', fontsize=11, color='white',
+                    transform=ax4.transAxes)
+            ax4.text(0.7, y_pos, value, fontsize=11, color=color, fontweight='bold',
+                    transform=ax4.transAxes)
+            y_pos -= 0.12
+        
+        # 临床解释
+        y_pos -= 0.1
+        ax4.text(0.5, y_pos, '─' * 30, ha='center', color='gray', transform=ax4.transAxes)
+        y_pos -= 0.1
+        
+        complexity = fourier_result['shape_complexity']
+        if complexity > 0.5:
+            interpretation = "⚠️ High boundary irregularity\n   Suggests aggressive tumor behavior"
+            interp_color = '#ff6b6b'
+        elif complexity > 0.2:
+            interpretation = "⚡ Moderate boundary complexity\n   Further evaluation recommended"
+            interp_color = '#ffd93d'
+        else:
+            interpretation = "✓ Regular boundary pattern\n   Consistent with benign features"
+            interp_color = '#00d4aa'
+        
+        ax4.text(0.5, y_pos, interpretation, ha='center', fontsize=10, 
+                color=interp_color, transform=ax4.transAxes, linespacing=1.5)
+        
+        plt.tight_layout()
+        
+        if save_path:
+            plt.savefig(save_path, dpi=150, facecolor='#1a1a2e', 
+                       bbox_inches='tight', pad_inches=0.2)
+        
+        # 转换为 numpy 数组
+        fig.canvas.draw()
+        img = np.frombuffer(fig.canvas.tostring_rgb(), dtype=np.uint8)
+        img = img.reshape(fig.canvas.get_width_height()[::-1] + (3,))
+        
+        plt.close(fig)
+        return img
+    
     # ==================== 算法一：多尺度法向梯度分析 ====================
     
     def algorithm1_multiscale_gradient(
@@ -577,6 +823,9 @@ class ExplainableFeatureExtractorV4:
         # 计算形态学特征
         morphology = self.compute_morphology_features(mask, contour)
         
+        # 傅立叶边界描述子分析
+        fourier_result = self.compute_fourier_descriptors(contour)
+        
         # 运行三个算法
         result1 = self.algorithm1_multiscale_gradient(gray, contour, normals)
         result2 = self.algorithm2_bilinear_correlation(gray, contour, normals)
@@ -627,6 +876,7 @@ class ExplainableFeatureExtractorV4:
             'confidence': confidence,
             'explanation': explanation,
             'morphology': morphology,
+            'fourier': fourier_result,  # 傅立叶分析结果
             'algorithm1': result1,
             'algorithm2': result2,
             'algorithm3': result3,

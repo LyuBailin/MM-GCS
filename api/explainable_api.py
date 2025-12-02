@@ -98,6 +98,18 @@ class AlgorithmDetails(BaseModel):
     mean_correlation: float = 0.0
 
 
+class FourierData(BaseModel):
+    """傅立叶边界描述子数据"""
+    low_freq_energy: float = 0.0      # 低频能量占比（形状）
+    mid_freq_energy: float = 0.0      # 中频能量占比（细节）
+    high_freq_energy: float = 0.0     # 高频能量占比（不规则性）
+    shape_complexity: float = 0.0     # 形状复杂度
+    boundary_roughness: float = 0.0   # 边界粗糙度
+    spectral_entropy: float = 0.0     # 频谱熵
+    irregularity_index: float = 0.0   # 不规则性指数
+    smoothness_index: float = 0.0     # 平滑度指数
+
+
 class SingleImageResult(BaseModel):
     """单张图片分析结果"""
     image_name: str
@@ -138,6 +150,7 @@ class AnalysisResponse(BaseModel):
     composite_score: Optional[float] = None
     invasion_score: Optional[float] = None
     morphology: Optional[MorphologyData] = None
+    fourier: Optional[FourierData] = None  # 傅立叶分析结果
     algorithm_details: Optional[AlgorithmDetails] = None
     explanation: Optional[str] = None
     total_danger_regions: Optional[int] = None
@@ -145,6 +158,7 @@ class AnalysisResponse(BaseModel):
     all_images_results: Optional[list] = None
     comprehensive_summary: Optional[ComprehensiveSummary] = None
     visualization_base64: Optional[str] = None
+    fourier_visualization_base64: Optional[str] = None  # 傅立叶可视化
     error: Optional[str] = None
 
 
@@ -804,6 +818,33 @@ async def analyze_patient(request: AnalysisRequest):
             mean_correlation=result2['mean_correlation']
         )
         
+        # 傅立叶分析数据
+        fourier_result = results.get('fourier', {})
+        fourier_data = FourierData(
+            low_freq_energy=fourier_result.get('low_freq_energy', 0),
+            mid_freq_energy=fourier_result.get('mid_freq_energy', 0),
+            high_freq_energy=fourier_result.get('high_freq_energy', 0),
+            shape_complexity=fourier_result.get('shape_complexity', 0),
+            boundary_roughness=fourier_result.get('boundary_roughness', 0),
+            spectral_entropy=fourier_result.get('spectral_entropy', 0),
+            irregularity_index=fourier_result.get('irregularity_index', 0),
+            smoothness_index=fourier_result.get('smoothness_index', 0)
+        )
+        
+        # 生成傅立叶可视化
+        fourier_viz_base64 = None
+        try:
+            fourier_viz_img = extractor.visualize_fourier_analysis(contour, fourier_result)
+            # 转换为 base64
+            from io import BytesIO
+            import base64 as b64
+            buf = BytesIO()
+            plt.imsave(buf, fourier_viz_img, format='png')
+            buf.seek(0)
+            fourier_viz_base64 = b64.b64encode(buf.read()).decode('utf-8')
+        except Exception as viz_err:
+            print(f"Fourier visualization error: {viz_err}")
+        
         # 生成可视化
         viz_base64 = generate_visualization_base64(
             image, gray, contour, result1, result2, result3, results
@@ -873,10 +914,12 @@ async def analyze_patient(request: AnalysisRequest):
             cri=results['cri'],
             composite_score=results['composite_score'],
             morphology=morphology_data,
+            fourier=fourier_data,
             algorithm_details=algorithm_details,
             explanation=results['explanation'],
             total_danger_regions=results['total_danger_regions'],
             visualization_base64=viz_base64,
+            fourier_visualization_base64=fourier_viz_base64,
             all_images_results=all_images_results,
             comprehensive_summary=comprehensive_summary
         )

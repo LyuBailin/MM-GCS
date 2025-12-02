@@ -16,6 +16,18 @@ interface BoundaryAnalysisResult {
   cri: number;
   continuity: number;
   predicted_stage: string;
+  // 傅立叶分析
+  fourier?: {
+    low_freq_energy: number;
+    mid_freq_energy: number;
+    high_freq_energy: number;
+    shape_complexity: number;
+    boundary_roughness: number;
+    spectral_entropy: number;
+    irregularity_index: number;
+    smoothness_index: number;
+  };
+  fourier_visualization_base64?: string;
 }
 
 interface DiagnosisPanelProps {
@@ -77,11 +89,13 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
       
       setBoundaryAnalysis({
         visualization_base64: data.visualization_base64,
-        sii: data.metrics?.sii || 0,
-        bci: data.metrics?.bci || 0,
-        cri: data.metrics?.cri || 0,
-        continuity: data.metrics?.continuity || 0,
-        predicted_stage: data.predicted_stage || 'Unknown'
+        sii: data.sii || 0,
+        bci: data.bci || 0,
+        cri: data.cri || 0,
+        continuity: data.algorithm_details?.continuity || 0,
+        predicted_stage: data.predicted_stage || 'Unknown',
+        fourier: data.fourier,
+        fourier_visualization_base64: data.fourier_visualization_base64
       });
     } catch (error) {
       console.error('Boundary analysis failed:', error);
@@ -499,7 +513,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                         </div>
                                     </div>
                                 </div>
-                                            </div>
+                            </div>
 
                             {/* Boundary Integrity Analysis - 真实API数据 */}
                             <div className="bg-neutral-900/50 rounded-xl border border-cyan-500/30 overflow-hidden">
@@ -569,8 +583,8 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                             <div className="text-[8px] text-gray-500">BCI</div>
                                             <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.bci > 0.5 ? 'text-red-400' : 'text-amber-400') : 'text-gray-600'}`}>
                                                 {boundaryAnalysis ? boundaryAnalysis.bci.toFixed(2) : '--'}
-                                                </div>
-                                                </div>
+                                            </div>
+                                        </div>
                                         <div className="text-center p-1.5 bg-white/5 rounded">
                                             <div className="text-[8px] text-gray-500">CRI</div>
                                             <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.cri > 0.5 ? 'text-red-400' : 'text-blue-400') : 'text-gray-600'}`}>
@@ -586,6 +600,92 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Fourier Analysis - 傅立叶边界分析 */}
+                            {boundaryAnalysis?.fourier && (
+                                <div className="bg-neutral-900/50 rounded-xl border border-purple-500/30 overflow-hidden">
+                                    <div className="px-2 py-1.5 border-b border-purple-500/20 bg-purple-900/20 flex items-center justify-between">
+                                        <span className="text-[10px] text-purple-300 uppercase tracking-wider">Fourier Analysis</span>
+                                        <span className={`text-[9px] px-1 py-0.5 rounded ${
+                                            boundaryAnalysis.fourier.shape_complexity > 0.3 
+                                                ? 'text-red-400 bg-red-500/20' 
+                                                : 'text-emerald-400 bg-emerald-500/20'
+                                        }`}>
+                                            {boundaryAnalysis.fourier.shape_complexity > 0.3 ? 'Irregular' : 'Regular'}
+                                        </span>
+                                    </div>
+                                    <div className="p-2">
+                                        {/* 傅立叶可视化图 */}
+                                        {boundaryAnalysis.fourier_visualization_base64 && (
+                                            <img 
+                                                src={`data:image/png;base64,${boundaryAnalysis.fourier_visualization_base64}`}
+                                                alt="Fourier Analysis"
+                                                className="w-full h-auto rounded-lg mb-2"
+                                            />
+                                        )}
+                                        
+                                        {/* 频率能量分布 */}
+                                        <div className="space-y-1.5 mb-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[8px] text-gray-500 w-16">Low Freq</span>
+                                                <div className="flex-1 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                                                    <div 
+                                                        className="h-full bg-emerald-500 rounded-full" 
+                                                        style={{ width: `${boundaryAnalysis.fourier.low_freq_energy * 100}%` }} 
+                                                    />
+                                                </div>
+                                                <span className="text-[9px] text-emerald-400 w-10 text-right">
+                                                    {(boundaryAnalysis.fourier.low_freq_energy * 100).toFixed(0)}%
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[8px] text-gray-500 w-16">Mid Freq</span>
+                                                <div className="flex-1 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                                                    <div 
+                                                        className="h-full bg-yellow-500 rounded-full" 
+                                                        style={{ width: `${boundaryAnalysis.fourier.mid_freq_energy * 100}%` }} 
+                                                    />
+                                                </div>
+                                                <span className="text-[9px] text-yellow-400 w-10 text-right">
+                                                    {(boundaryAnalysis.fourier.mid_freq_energy * 100).toFixed(0)}%
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[8px] text-gray-500 w-16">High Freq</span>
+                                                <div className="flex-1 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                                                    <div 
+                                                        className="h-full bg-red-500 rounded-full" 
+                                                        style={{ width: `${boundaryAnalysis.fourier.high_freq_energy * 100}%` }} 
+                                                    />
+                                                </div>
+                                                <span className="text-[9px] text-red-400 w-10 text-right">
+                                                    {(boundaryAnalysis.fourier.high_freq_energy * 100).toFixed(0)}%
+                                                </span>
+                                            </div>
+                                        </div>
+                                        
+                                        {/* 关键指标 */}
+                                        <div className="grid grid-cols-2 gap-1">
+                                            <div className="text-center p-1 bg-white/5 rounded">
+                                                <div className="text-[7px] text-gray-500">Complexity</div>
+                                                <div className={`text-xs font-bold ${
+                                                    boundaryAnalysis.fourier.shape_complexity > 0.3 ? 'text-red-400' : 'text-emerald-400'
+                                                }`}>
+                                                    {boundaryAnalysis.fourier.shape_complexity.toFixed(3)}
+                                                </div>
+                                            </div>
+                                            <div className="text-center p-1 bg-white/5 rounded">
+                                                <div className="text-[7px] text-gray-500">Entropy</div>
+                                                <div className={`text-xs font-bold ${
+                                                    boundaryAnalysis.fourier.spectral_entropy > 0.7 ? 'text-amber-400' : 'text-blue-400'
+                                                }`}>
+                                                    {boundaryAnalysis.fourier.spectral_entropy.toFixed(3)}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Gastric Wall Layers */}
                             <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
