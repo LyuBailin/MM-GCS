@@ -72,6 +72,12 @@ class AnalysisRequest(BaseModel):
     """分析请求"""
     patient_id: str
     image_name: Optional[str] = None
+    analyze_all: bool = False  # 是否分析该病人所有图片
+
+
+class ComprehensiveReportRequest(BaseModel):
+    """综合报告请求"""
+    patient_id: str
 
 
 class MorphologyData(BaseModel):
@@ -92,6 +98,34 @@ class AlgorithmDetails(BaseModel):
     mean_correlation: float = 0.0
 
 
+class SingleImageResult(BaseModel):
+    """单张图片分析结果"""
+    image_name: str
+    predicted_stage: Optional[str] = None
+    confidence: Optional[str] = None
+    sii: Optional[float] = None
+    bci: Optional[float] = None
+    cri: Optional[float] = None
+    total_danger_regions: Optional[int] = None
+    morphology: Optional[MorphologyData] = None
+    explanation: Optional[str] = None
+    visualization_base64: Optional[str] = None
+
+
+class ComprehensiveSummary(BaseModel):
+    """综合分析摘要"""
+    final_stage: str
+    final_confidence: str
+    consensus_level: str  # High/Medium/Low - 各图片结果一致性
+    avg_sii: float
+    avg_bci: float
+    avg_cri: float
+    total_images: int
+    stage_distribution: dict  # 各分期的图片数量
+    key_findings: list  # 关键发现
+    clinical_suggestion: str  # 临床建议
+
+
 class AnalysisResponse(BaseModel):
     """分析响应"""
     success: bool
@@ -107,6 +141,9 @@ class AnalysisResponse(BaseModel):
     algorithm_details: Optional[AlgorithmDetails] = None
     explanation: Optional[str] = None
     total_danger_regions: Optional[int] = None
+    # 多图分析结果
+    all_images_results: Optional[list] = None
+    comprehensive_summary: Optional[ComprehensiveSummary] = None
     visualization_base64: Optional[str] = None
     error: Optional[str] = None
 
@@ -321,6 +358,317 @@ def generate_visualization_base64(
     return base64.b64encode(buf.read()).decode('utf-8')
 
 
+def generate_comprehensive_report_visualization(
+    patient_id: str,
+    all_results: list,
+    summary: dict
+) -> str:
+    """生成综合报告可视化"""
+    
+    plt.style.use('dark_background')
+    
+    n_images = len(all_results)
+    # 动态计算布局
+    n_cols = min(3, n_images)
+    n_rows = (n_images + n_cols - 1) // n_cols + 2  # 额外两行用于摘要
+    
+    fig = plt.figure(figsize=(16, 4 * n_rows), facecolor='#0a0a0a')
+    
+    # 标题颜色
+    stage = summary['final_stage']
+    stage_color = '#F44336' if 'T4' in stage else '#FF9800' if 'T3' in stage else '#4CAF50'
+    
+    fig.suptitle(
+        f"Comprehensive Analysis Report - Patient {patient_id}\n"
+        f"Final Assessment: {stage} ({summary['final_confidence']} Confidence)",
+        fontsize=16, fontweight='bold', color=stage_color, y=0.98
+    )
+    
+    # ============ 第一行：综合摘要 ============
+    
+    # 1. 指标雷达图
+    ax_radar = fig.add_subplot(n_rows, 3, 1, projection='polar')
+    
+    categories = ['SII', 'BCI', 'CRI', 'Continuity', 'Consensus']
+    values = [
+        summary['avg_sii'],
+        summary['avg_bci'],
+        summary['avg_cri'],
+        summary.get('avg_continuity', 0.5),
+        {'High': 1.0, 'Medium': 0.6, 'Low': 0.3}.get(summary['consensus_level'], 0.5)
+    ]
+    
+    angles = np.linspace(0, 2 * np.pi, len(categories), endpoint=False).tolist()
+    values_plot = values + [values[0]]
+    angles += [angles[0]]
+    
+    ax_radar.fill(angles, values_plot, color='#2196F3', alpha=0.25)
+    ax_radar.plot(angles, values_plot, color='#2196F3', linewidth=2)
+    ax_radar.set_xticks(angles[:-1])
+    ax_radar.set_xticklabels(categories, fontsize=10, color='white')
+    ax_radar.set_ylim(0, 1)
+    ax_radar.set_title('Quality Metrics', fontsize=12, color='white', pad=20)
+    ax_radar.set_facecolor('#0d0d0d')
+    
+    # 2. 分期分布饼图
+    ax_pie = fig.add_subplot(n_rows, 3, 2)
+    
+    stage_dist = summary['stage_distribution']
+    if stage_dist:
+        labels = list(stage_dist.keys())
+        sizes = list(stage_dist.values())
+        colors_pie = ['#4CAF50', '#8BC34A', '#FFEB3B', '#FF9800', '#F44336'][:len(labels)]
+        
+        wedges, texts, autotexts = ax_pie.pie(
+            sizes, labels=labels, autopct='%1.0f%%',
+            colors=colors_pie, startangle=90,
+            textprops={'color': 'white', 'fontsize': 10}
+        )
+        ax_pie.set_title('Stage Distribution', fontsize=12, color='white')
+    else:
+        ax_pie.text(0.5, 0.5, 'No Data', ha='center', va='center', 
+                   fontsize=14, color='#666')
+        ax_pie.axis('off')
+    
+    # 3. 关键发现和建议
+    ax_summary = fig.add_subplot(n_rows, 3, 3)
+    ax_summary.axis('off')
+    ax_summary.set_facecolor('#0d0d0d')
+    
+    summary_text = f"""
+COMPREHENSIVE SUMMARY
+{'='*35}
+
+Final Stage: {summary['final_stage']}
+Confidence: {summary['final_confidence']}
+Consensus: {summary['consensus_level']}
+
+Total Images Analyzed: {summary['total_images']}
+
+Average Metrics:
+  SII: {summary['avg_sii']:.3f}
+  BCI: {summary['avg_bci']:.3f}
+  CRI: {summary['avg_cri']:.3f}
+
+KEY FINDINGS:
+"""
+    for i, finding in enumerate(summary['key_findings'][:3], 1):
+        summary_text += f"  {i}. {finding[:40]}...\n"
+    
+    summary_text += f"""
+CLINICAL SUGGESTION:
+{summary['clinical_suggestion'][:100]}...
+"""
+    
+    ax_summary.text(0.02, 0.98, summary_text, transform=ax_summary.transAxes,
+                   fontsize=9, verticalalignment='top', fontfamily='monospace',
+                   color='white', bbox=dict(boxstyle='round', facecolor='#1a1a1a', 
+                                           edgecolor='#333', alpha=0.9))
+    
+    # ============ 第二行开始：各图片分析结果 ============
+    
+    for idx, result in enumerate(all_results):
+        row = (idx // n_cols) + 1
+        col = (idx % n_cols) + 1
+        ax_idx = n_cols + idx + 1  # 跳过第一行的3个位置
+        
+        ax = fig.add_subplot(n_rows, n_cols, ax_idx + n_cols)  # 从第二行开始
+        
+        # 获取该图片的分期颜色
+        img_stage = result.get('predicted_stage', 'Unknown')
+        img_color = '#F44336' if 'T4' in img_stage else '#FF9800' if 'T3' in img_stage else '#4CAF50'
+        
+        # 绘制简化的结果卡片
+        ax.set_facecolor('#0d0d0d')
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        
+        # 图片名称
+        img_name = result.get('image_name', f'Image {idx+1}')
+        if len(img_name) > 25:
+            img_name = img_name[:22] + '...'
+        
+        ax.text(0.5, 0.92, img_name, ha='center', fontsize=10, 
+               color='white', fontweight='bold')
+        
+        # 分期结果
+        ax.text(0.5, 0.75, img_stage, ha='center', fontsize=18, 
+               color=img_color, fontweight='bold')
+        
+        # 置信度
+        confidence = result.get('confidence', 'N/A')
+        ax.text(0.5, 0.60, f'Confidence: {confidence}', ha='center', 
+               fontsize=9, color='#888')
+        
+        # 指标
+        sii = result.get('sii', 0)
+        bci = result.get('bci', 0)
+        cri = result.get('cri', 0)
+        danger = result.get('total_danger_regions', 0)
+        
+        metrics_text = f"SII: {sii:.2f}  BCI: {bci:.2f}  CRI: {cri:.2f}"
+        ax.text(0.5, 0.40, metrics_text, ha='center', fontsize=9, color='#aaa')
+        
+        danger_color = '#F44336' if danger > 15 else '#FF9800' if danger > 10 else '#4CAF50'
+        ax.text(0.5, 0.25, f'Danger Zones: {danger}', ha='center', 
+               fontsize=10, color=danger_color)
+        
+        # 边框颜色
+        for spine in ax.spines.values():
+            spine.set_color(img_color)
+            spine.set_linewidth(2)
+        
+        ax.set_xticks([])
+        ax.set_yticks([])
+    
+    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    
+    # 保存到内存
+    buf = BytesIO()
+    plt.savefig(buf, format='png', dpi=120, bbox_inches='tight',
+               facecolor='#0a0a0a', edgecolor='none')
+    plt.close(fig)
+    buf.seek(0)
+    
+    return base64.b64encode(buf.read()).decode('utf-8')
+
+
+def compute_comprehensive_summary(all_results: list) -> dict:
+    """计算综合分析摘要"""
+    
+    if not all_results:
+        return {
+            'final_stage': 'Unknown',
+            'final_confidence': 'Low',
+            'consensus_level': 'Low',
+            'avg_sii': 0,
+            'avg_bci': 0,
+            'avg_cri': 0,
+            'total_images': 0,
+            'stage_distribution': {},
+            'key_findings': ['No images analyzed'],
+            'clinical_suggestion': 'Unable to provide assessment without image analysis.'
+        }
+    
+    # 收集所有指标
+    sii_values = [r.get('sii', 0) for r in all_results]
+    bci_values = [r.get('bci', 0) for r in all_results]
+    cri_values = [r.get('cri', 0) for r in all_results]
+    stages = [r.get('predicted_stage', 'Unknown') for r in all_results]
+    danger_zones = [r.get('total_danger_regions', 0) for r in all_results]
+    
+    # 计算平均值
+    avg_sii = np.mean(sii_values)
+    avg_bci = np.mean(bci_values)
+    avg_cri = np.mean(cri_values)
+    
+    # 分期分布
+    stage_dist = {}
+    for s in stages:
+        # 简化分期名称
+        if 'T4' in s:
+            key = 'T4'
+        elif 'T3-T4' in s:
+            key = 'T3-T4'
+        elif 'T3' in s:
+            key = 'T3'
+        elif 'T2-T3' in s:
+            key = 'T2-T3'
+        elif 'T2' in s:
+            key = 'T2'
+        elif 'T1-T2' in s:
+            key = 'T1-T2'
+        elif 'T1' in s:
+            key = 'T1'
+        else:
+            key = 'Unknown'
+        stage_dist[key] = stage_dist.get(key, 0) + 1
+    
+    # 确定最终分期（取最严重的分期）
+    stage_order = ['T4', 'T3-T4', 'T3', 'T2-T3', 'T2', 'T1-T2', 'T1', 'Unknown']
+    final_stage = 'Unknown'
+    for s in stage_order:
+        if s in stage_dist:
+            final_stage = s
+            break
+    
+    # 计算一致性
+    unique_stages = set(stages)
+    if len(unique_stages) == 1:
+        consensus_level = 'High'
+    elif len(unique_stages) <= 2:
+        consensus_level = 'Medium'
+    else:
+        consensus_level = 'Low'
+    
+    # 确定置信度
+    if consensus_level == 'High' and avg_sii > 0.3:
+        final_confidence = 'High'
+    elif consensus_level in ['High', 'Medium']:
+        final_confidence = 'Medium'
+    else:
+        final_confidence = 'Low'
+    
+    # 关键发现
+    key_findings = []
+    
+    max_danger = max(danger_zones)
+    max_danger_idx = danger_zones.index(max_danger)
+    key_findings.append(f"Highest risk in image {max_danger_idx + 1} ({max_danger} danger zones)")
+    
+    if avg_sii < 0.2:
+        key_findings.append(f"Overall weak boundary (avg SII: {avg_sii:.2f})")
+    elif avg_sii > 0.35:
+        key_findings.append(f"Generally clear boundary (avg SII: {avg_sii:.2f})")
+    
+    if 'T4' in stage_dist or 'T3-T4' in stage_dist:
+        key_findings.append("Evidence of possible serosal invasion in some images")
+    
+    if consensus_level == 'Low':
+        key_findings.append("Significant variation between images - recommend review")
+    
+    # 临床建议
+    if 'T4' in final_stage:
+        clinical_suggestion = (
+            "High suspicion of serosal invasion (T4). Recommend comprehensive "
+            "preoperative staging including CT/MRI and consider neoadjuvant therapy. "
+            "Multidisciplinary team discussion advised."
+        )
+    elif 'T3' in final_stage:
+        clinical_suggestion = (
+            "Findings consistent with T3 stage (subserosal invasion). "
+            "Recommend further imaging for accurate staging. "
+            "Consider neoadjuvant therapy based on overall clinical assessment."
+        )
+    elif 'T2' in final_stage:
+        clinical_suggestion = (
+            "Findings suggest T2 stage (muscularis propria invasion). "
+            "Standard surgical approach may be appropriate. "
+            "Confirm with additional imaging modalities."
+        )
+    else:
+        clinical_suggestion = (
+            "Findings suggest early stage (T1-T2). "
+            "Consider endoscopic evaluation for precise depth assessment. "
+            "ESD may be an option for T1a lesions."
+        )
+    
+    return {
+        'final_stage': final_stage,
+        'final_confidence': final_confidence,
+        'consensus_level': consensus_level,
+        'avg_sii': float(avg_sii),
+        'avg_bci': float(avg_bci),
+        'avg_cri': float(avg_cri),
+        'avg_continuity': float(np.mean([r.get('algorithm_details', {}).get('continuity', 0.5) 
+                                         for r in all_results if isinstance(r.get('algorithm_details'), dict)])) if all_results else 0.5,
+        'total_images': len(all_results),
+        'stage_distribution': stage_dist,
+        'key_findings': key_findings,
+        'clinical_suggestion': clinical_suggestion
+    }
+
+
 @app.get("/")
 async def root():
     """API 根路径"""
@@ -329,7 +677,8 @@ async def root():
         "version": "2.0.0",
         "algorithm": "Multi-scale Normal Gradient Analysis V4",
         "endpoints": {
-            "/analyze": "POST - 执行可解释性分析",
+            "/analyze": "POST - 执行可解释性分析（单图或多图）",
+            "/analyze/comprehensive": "POST - 综合报告（分析病人所有图片）",
             "/patients": "GET - 获取可用患者列表",
             "/health": "GET - 健康检查"
         }
@@ -460,6 +809,60 @@ async def analyze_patient(request: AnalysisRequest):
             image, gray, contour, result1, result2, result3, results
         )
         
+        # 如果请求分析所有图片
+        all_images_results = None
+        comprehensive_summary = None
+        
+        if request.analyze_all:
+            pattern = f"*_{request.patient_id}*.jpg"
+            all_matches = list(IMAGES_DIR.glob(pattern))
+            
+            if len(all_matches) > 1:
+                all_images_results = []
+                
+                for img_path in all_matches:
+                    img_json_path = ANNOTATIONS_DIR / (img_path.stem + '.json')
+                    
+                    if img_json_path.exists():
+                        try:
+                            img_results = extractor.analyze_image(
+                                str(img_path),
+                                str(img_json_path),
+                                visualize=False
+                            )
+                            
+                            img_morph = img_results['morphology']
+                            
+                            all_images_results.append({
+                                'image_name': img_path.name,
+                                'predicted_stage': img_results['predicted_t_stage'],
+                                'confidence': img_results['confidence'],
+                                'sii': img_results['sii'],
+                                'bci': img_results['bci'],
+                                'cri': img_results['cri'],
+                                'total_danger_regions': img_results['total_danger_regions'],
+                                'morphology': {
+                                    'diameter_mm': img_morph['equivalent_diameter_mm'],
+                                    'area_mm2': img_morph['area_mm2'],
+                                    'circularity': img_morph['circularity']
+                                },
+                                'explanation': img_results['explanation'],
+                                'algorithm_details': {
+                                    'continuity': img_results['algorithm1']['continuity']
+                                }
+                            })
+                        except Exception as img_error:
+                            all_images_results.append({
+                                'image_name': img_path.name,
+                                'predicted_stage': 'Error',
+                                'confidence': 'N/A',
+                                'error': str(img_error)
+                            })
+                
+                # 计算综合摘要
+                summary_dict = compute_comprehensive_summary(all_images_results)
+                comprehensive_summary = ComprehensiveSummary(**summary_dict)
+        
         return AnalysisResponse(
             success=True,
             patient_id=request.patient_id,
@@ -473,7 +876,9 @@ async def analyze_patient(request: AnalysisRequest):
             algorithm_details=algorithm_details,
             explanation=results['explanation'],
             total_danger_regions=results['total_danger_regions'],
-            visualization_base64=viz_base64
+            visualization_base64=viz_base64,
+            all_images_results=all_images_results,
+            comprehensive_summary=comprehensive_summary
         )
         
     except Exception as e:
@@ -484,6 +889,135 @@ async def analyze_patient(request: AnalysisRequest):
             patient_id=request.patient_id,
             error=str(e)
         )
+
+
+@app.post("/analyze/comprehensive")
+async def analyze_comprehensive(request: ComprehensiveReportRequest):
+    """
+    综合分析病人所有图片并生成报告
+    
+    Args:
+        request: 包含 patient_id
+        
+    Returns:
+        所有图片的分析结果和综合报告可视化
+    """
+    try:
+        pattern = f"*_{request.patient_id}*.jpg"
+        all_matches = list(IMAGES_DIR.glob(pattern))
+        
+        if not all_matches:
+            return {
+                "success": False,
+                "patient_id": request.patient_id,
+                "error": f"No images found for patient {request.patient_id}"
+            }
+        
+        all_images_results = []
+        
+        for img_path in sorted(all_matches):
+            img_json_path = ANNOTATIONS_DIR / (img_path.stem + '.json')
+            
+            if img_json_path.exists():
+                try:
+                    img_results = extractor.analyze_image(
+                        str(img_path),
+                        str(img_json_path),
+                        visualize=False
+                    )
+                    
+                    img_morph = img_results['morphology']
+                    
+                    # 生成单图可视化
+                    image = cv2.imread(str(img_path))
+                    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+                    points, image_size = extractor.load_annotation(str(img_json_path))
+                    mask = extractor.create_mask_from_points(points, image_size)
+                    contour = extractor.get_smooth_contour(mask, num_points=360)
+                    
+                    viz_base64 = generate_visualization_base64(
+                        image, gray, contour,
+                        img_results['algorithm1'],
+                        img_results['algorithm2'],
+                        img_results['algorithm3'],
+                        img_results
+                    )
+                    
+                    all_images_results.append({
+                        'image_name': img_path.name,
+                        'predicted_stage': img_results['predicted_t_stage'],
+                        'confidence': img_results['confidence'],
+                        'sii': img_results['sii'],
+                        'bci': img_results['bci'],
+                        'cri': img_results['cri'],
+                        'total_danger_regions': img_results['total_danger_regions'],
+                        'morphology': {
+                            'diameter_mm': img_morph['equivalent_diameter_mm'],
+                            'area_mm2': img_morph['area_mm2'],
+                            'circularity': img_morph['circularity']
+                        },
+                        'explanation': img_results['explanation'],
+                        'algorithm_details': {
+                            'continuity': img_results['algorithm1']['continuity'],
+                            'num_weak_regions': img_results['algorithm1']['num_weak_regions'],
+                            'num_breach_regions': img_results['algorithm2']['num_breach_regions']
+                        },
+                        'visualization_base64': viz_base64
+                    })
+                except Exception as img_error:
+                    import traceback
+                    traceback.print_exc()
+                    all_images_results.append({
+                        'image_name': img_path.name,
+                        'predicted_stage': 'Error',
+                        'confidence': 'N/A',
+                        'sii': 0,
+                        'bci': 0,
+                        'cri': 0,
+                        'total_danger_regions': 0,
+                        'error': str(img_error)
+                    })
+            else:
+                all_images_results.append({
+                    'image_name': img_path.name,
+                    'predicted_stage': 'No Annotation',
+                    'confidence': 'N/A',
+                    'sii': 0,
+                    'bci': 0,
+                    'cri': 0,
+                    'total_danger_regions': 0,
+                    'error': 'Annotation file not found'
+                })
+        
+        # 计算综合摘要
+        valid_results = [r for r in all_images_results if r.get('predicted_stage') not in ['Error', 'No Annotation']]
+        summary = compute_comprehensive_summary(valid_results)
+        
+        # 生成综合报告可视化
+        comprehensive_viz = generate_comprehensive_report_visualization(
+            request.patient_id,
+            all_images_results,
+            summary
+        )
+        
+        return {
+            "success": True,
+            "patient_id": request.patient_id,
+            "total_images": len(all_matches),
+            "analyzed_images": len(valid_results),
+            "all_images_results": all_images_results,
+            "comprehensive_summary": summary,
+            "comprehensive_visualization_base64": comprehensive_viz
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {
+            "success": False,
+            "patient_id": request.patient_id,
+            "error": str(e)
+        }
 
 
 if __name__ == "__main__":

@@ -23,27 +23,103 @@
 
 ### 1.2 技术路线
 
+```mermaid
+flowchart TB
+    subgraph Input["📥 输入"]
+        A[超声图像] --> C[预处理]
+        B[LabelMe 标注] --> C
+    end
+    
+    subgraph Preprocessing["🔧 预处理"]
+        C --> D[轮廓提取]
+        D --> E[Savitzky-Golay 平滑]
+        E --> F[均匀重采样 360点]
+        F --> G[法向量计算]
+        F --> H[曲率计算]
+    end
+    
+    subgraph Algorithms["🧠 三路并行分析"]
+        direction TB
+        G --> I
+        G --> J
+        G --> K
+        H --> K
+        
+        subgraph Algo1["算法一: 多尺度梯度"]
+            I[多尺度 Sobel<br/>scales: 3,5,7] --> I1[高斯加权采样]
+            I1 --> I2[边界强度计算]
+            I2 --> I3[弱区域检测]
+        end
+        
+        subgraph Algo2["算法二: 双轨相关性"]
+            J[内外轨采样<br/>offsets: 3,5,7] --> J1[局部相关性]
+            J1 --> J2[突破区域检测]
+        end
+        
+        subgraph Algo3["算法三: 曲率-梯度联合"]
+            K[五点多项式曲率] --> K1[曲率归一化]
+            K1 --> K2[联合风险计算]
+            K2 --> K3[空间连续性约束]
+        end
+    end
+    
+    subgraph Metrics["📊 核心指标"]
+        I3 --> L["SII<br/>边界完整性指数"]
+        J2 --> M["BCI<br/>边界相关性指数"]
+        K3 --> N["CRI<br/>曲率风险指数"]
+    end
+    
+    subgraph Scoring["🎯 综合评分"]
+        L --> O[入侵风险评分]
+        M --> O
+        N --> O
+        I3 --> P[危险区域统计]
+        J2 --> P
+        K3 --> P
+        P --> O
+    end
+    
+    subgraph Output["📤 输出"]
+        O --> Q{分期决策}
+        Q -->|score ≥ 55| R1["T4 ⚠️"]
+        Q -->|score ≥ 45| R2["T3-T4"]
+        Q -->|score ≥ 35| R3["T3"]
+        Q -->|score ≥ 25| R4["T2-T3"]
+        Q -->|score ≥ 15| R5["T1-T2"]
+        Q -->|score < 15| R6["T1 ✅"]
+        
+        R1 --> S[可视化报告]
+        R2 --> S
+        R3 --> S
+        R4 --> S
+        R5 --> S
+        R6 --> S
+    end
+    
+    style Input fill:#e3f2fd,stroke:#1976d2
+    style Preprocessing fill:#f3e5f5,stroke:#7b1fa2
+    style Algorithms fill:#fff3e0,stroke:#f57c00
+    style Metrics fill:#e8f5e9,stroke:#388e3c
+    style Scoring fill:#fce4ec,stroke:#c2185b
+    style Output fill:#e0f7fa,stroke:#0097a7
+    
+    style R1 fill:#ffcdd2,stroke:#d32f2f
+    style R6 fill:#c8e6c9,stroke:#388e3c
 ```
-输入图像 + 标注
-      ↓
-  轮廓提取与平滑
-      ↓
-  法向量计算
-      ↓
-┌─────────────────────────────────────┐
-│         三路并行分析                 │
-├─────────┬─────────┬─────────────────┤
-│ 算法一   │ 算法二   │ 算法三          │
-│ 多尺度   │ 双轨     │ 曲率-梯度       │
-│ 梯度分析 │ 相关性   │ 联合检测        │
-└────┬────┴────┬────┴────────┬────────┘
-     ↓         ↓              ↓
-  SII 指标   BCI 指标      CRI 指标
-     └─────────┴──────────────┘
-                ↓
-         综合风险评分
-                ↓
-         T 分期预测
+
+**简化流程图**:
+
+```mermaid
+graph LR
+    A[🖼️ 图像+标注] --> B[🔧 预处理]
+    B --> C[📐 轮廓+法向量]
+    C --> D[🧠 三路分析]
+    D --> E[📊 SII/BCI/CRI]
+    E --> F[🎯 风险评分]
+    F --> G[📋 T分期]
+    
+    style A fill:#e3f2fd
+    style G fill:#c8e6c9
 ```
 
 ---
@@ -385,7 +461,7 @@ ELSE:
 
 ## 8. API 接口
 
-### 8.1 分析接口
+### 8.1 单图分析接口
 
 ```
 POST /analyze
@@ -393,11 +469,12 @@ Content-Type: application/json
 
 {
     "patient_id": "1444273",
-    "image_name": "Chemo_4MC_1444273 (1).jpg"  // 可选
+    "image_name": "Chemo_4MC_1444273 (1).jpg",  // 可选
+    "analyze_all": false  // 是否分析所有图片
 }
 ```
 
-### 8.2 响应格式
+### 8.2 单图响应格式
 
 ```json
 {
@@ -427,6 +504,90 @@ Content-Type: application/json
     "visualization_base64": "..."
 }
 ```
+
+### 8.3 综合报告接口
+
+分析病人所有图片并生成综合报告：
+
+```
+POST /analyze/comprehensive
+Content-Type: application/json
+
+{
+    "patient_id": "1444273"
+}
+```
+
+### 8.4 综合报告响应格式
+
+```json
+{
+    "success": true,
+    "patient_id": "1444273",
+    "total_images": 5,
+    "analyzed_images": 5,
+    "all_images_results": [
+        {
+            "image_name": "Chemo_4MC_1444273 (1).jpg",
+            "predicted_stage": "T4",
+            "confidence": "High",
+            "sii": 0.093,
+            "bci": 0.533,
+            "cri": 0.928,
+            "total_danger_regions": 22,
+            "morphology": {...},
+            "explanation": "...",
+            "visualization_base64": "..."
+        },
+        // ... 其他图片结果
+    ],
+    "comprehensive_summary": {
+        "final_stage": "T4",
+        "final_confidence": "High",
+        "consensus_level": "High",
+        "avg_sii": 0.15,
+        "avg_bci": 0.55,
+        "avg_cri": 0.93,
+        "total_images": 5,
+        "stage_distribution": {
+            "T4": 3,
+            "T3-T4": 2
+        },
+        "key_findings": [
+            "Highest risk in image 1 (22 danger zones)",
+            "Overall weak boundary (avg SII: 0.15)",
+            "Evidence of possible serosal invasion in some images"
+        ],
+        "clinical_suggestion": "High suspicion of serosal invasion (T4). Recommend comprehensive preoperative staging including CT/MRI and consider neoadjuvant therapy. Multidisciplinary team discussion advised."
+    },
+    "comprehensive_visualization_base64": "..."
+}
+```
+
+### 8.5 综合报告内容
+
+综合报告包含：
+
+1. **所有图片的分析结果**
+   - 每张图片的预测分期
+   - 各项指标 (SII, BCI, CRI)
+   - 危险区域数量
+   - 单独的可视化图
+
+2. **综合摘要**
+   - **最终分期**: 取所有图片中最严重的分期
+   - **置信度**: 基于一致性和指标质量
+   - **一致性等级**: High/Medium/Low
+   - **平均指标**: 所有图片的平均 SII/BCI/CRI
+   - **分期分布**: 各分期的图片数量
+   - **关键发现**: 自动生成的重要观察
+   - **临床建议**: 基于分期的治疗建议
+
+3. **综合可视化**
+   - 质量指标雷达图
+   - 分期分布饼图
+   - 各图片结果卡片
+   - 关键发现和建议摘要
 
 ---
 
