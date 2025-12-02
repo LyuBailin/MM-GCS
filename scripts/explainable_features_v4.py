@@ -241,22 +241,13 @@ class ExplainableFeatureExtractorV4:
         原理：
         1. 将轮廓转换为复数序列 z(t) = x(t) + i*y(t)
         2. 对复数序列进行 FFT 变换得到傅立叶描述子
-        3. 低频分量描述整体形状，高频分量描述细节/不规则性
+        3. 低阶描述子描述整体形状，高阶描述子描述边界不规则性
         
         临床意义：
-        - 恶性肿瘤边界通常更不规则，高频能量占比更高
-        - 良性肿瘤边界通常更光滑，低频能量占主导
+        - 恶性肿瘤边界通常更不规则，需要更多高阶系数来描述
+        - 良性肿瘤边界通常更光滑，低阶系数即可充分描述
         
-        Returns:
-            Dict 包含：
-            - fourier_coefficients: 归一化的傅立叶系数
-            - low_freq_energy: 低频能量占比 (前 1/4 系数)
-            - high_freq_energy: 高频能量占比 (后 1/4 系数)
-            - mid_freq_energy: 中频能量占比
-            - shape_complexity: 形状复杂度指标
-            - boundary_roughness: 边界粗糙度
-            - dominant_frequencies: 主要频率成分
-            - spectral_entropy: 频谱熵（描述频率分布的均匀性）
+        改进 V2：使用累积能量分析和更合理的频段划分
         """
         # 中心化轮廓
         centroid = np.mean(contour, axis=0)
@@ -267,83 +258,101 @@ class ExplainableFeatureExtractorV4:
         
         # FFT 变换
         fft_coeffs = np.fft.fft(z)
-        
-        # 归一化（除以 DC 分量使其尺度不变）
-        dc_component = np.abs(fft_coeffs[0])
-        if dc_component > 1e-6:
-            normalized_coeffs = fft_coeffs / dc_component
-        else:
-            normalized_coeffs = fft_coeffs
-        
-        # 取幅度谱（只取正频率部分）
         n = len(fft_coeffs)
-        magnitudes = np.abs(normalized_coeffs[1:n//2])  # 排除 DC
         
-        # 能量分布分析
-        total_energy = np.sum(magnitudes ** 2)
+        # 取幅度谱（只取正频率部分，排除 DC）
+        magnitudes = np.abs(fft_coeffs[1:n//2])
+        n_freqs = len(magnitudes)
         
-        if total_energy > 1e-6:
-            # 划分频段
-            n_freqs = len(magnitudes)
-            low_cutoff = n_freqs // 4
-            high_cutoff = 3 * n_freqs // 4
-            
-            low_freq_energy = np.sum(magnitudes[:low_cutoff] ** 2) / total_energy
-            mid_freq_energy = np.sum(magnitudes[low_cutoff:high_cutoff] ** 2) / total_energy
-            high_freq_energy = np.sum(magnitudes[high_cutoff:] ** 2) / total_energy
-            
-            # 形状复杂度：高频能量与低频能量的比值
-            shape_complexity = high_freq_energy / (low_freq_energy + 1e-6)
-            
-            # 边界粗糙度：高频分量的标准差
-            boundary_roughness = np.std(magnitudes[high_cutoff:]) if len(magnitudes[high_cutoff:]) > 0 else 0
-            
-            # 主要频率成分（能量最高的前 5 个频率）
-            sorted_indices = np.argsort(magnitudes)[::-1]
-            dominant_frequencies = sorted_indices[:5].tolist()
-            dominant_magnitudes = magnitudes[sorted_indices[:5]].tolist()
-            
-            # 频谱熵 (Spectral Entropy)
-            # 高熵 = 频率分布均匀 = 复杂边界
-            # 低熵 = 频率集中 = 简单边界
-            power_spectrum = magnitudes ** 2
-            power_spectrum_norm = power_spectrum / (np.sum(power_spectrum) + 1e-10)
-            spectral_entropy = -np.sum(power_spectrum_norm * np.log2(power_spectrum_norm + 1e-10))
+        # 使用第一个系数归一化（尺度不变）
+        norm_factor = magnitudes[0] if magnitudes[0] > 1e-6 else 1.0
+        normalized_mags = magnitudes / norm_factor
+        
+        # ===== 累积能量分析 =====
+        cumulative_energy = np.cumsum(normalized_mags ** 2)
+        total_energy = cumulative_energy[-1] if len(cumulative_energy) > 0 else 1e-10
+        cumulative_ratio = cumulative_energy / total_energy
+        
+        # 找到包含 90%, 95%, 99% 能量的最小系数数量
+        energy_90 = np.searchsorted(cumulative_ratio, 0.90) + 1
+        energy_95 = np.searchsorted(cumulative_ratio, 0.95) + 1
+        energy_99 = np.searchsorted(cumulative_ratio, 0.99) + 1
+        
+        # ===== 频段能量划分（使用固定阶数）=====
+        # 低频：1-5 阶（基本形状：椭圆、圆）
+        # 中频：6-15 阶（形状细节）
+        # 高频：16+ 阶（边界不规则性、毛刺）
+        low_cutoff = min(5, n_freqs)
+        mid_cutoff = min(15, n_freqs)
+        
+        low_energy = np.sum(normalized_mags[:low_cutoff] ** 2)
+        mid_energy = np.sum(normalized_mags[low_cutoff:mid_cutoff] ** 2)
+        high_energy = np.sum(normalized_mags[mid_cutoff:] ** 2)
+        
+        low_freq_energy = low_energy / total_energy if total_energy > 0 else 1
+        mid_freq_energy = mid_energy / total_energy if total_energy > 0 else 0
+        high_freq_energy = high_energy / total_energy if total_energy > 0 else 0
+        
+        # ===== 形状复杂度 =====
+        # 需要多少系数才能描述 95% 的能量（归一化到 0-1）
+        shape_complexity = min(energy_95 / n_freqs, 1.0) if n_freqs > 0 else 0
+        
+        # ===== 边界粗糙度 =====
+        # 高阶系数（>10）与低阶系数的能量比
+        if n_freqs > 10:
+            low_order_energy = np.mean(normalized_mags[:5] ** 2)
+            high_order_energy = np.mean(normalized_mags[10:min(30, n_freqs)] ** 2)
+            boundary_roughness = high_order_energy / (low_order_energy + 1e-10)
+        else:
+            boundary_roughness = 0
+        
+        # ===== 频谱熵（使用前 30 个系数）=====
+        power_spectrum = normalized_mags[:min(30, n_freqs)] ** 2
+        if np.sum(power_spectrum) > 0:
+            ps_norm = power_spectrum / np.sum(power_spectrum)
+            spectral_entropy = -np.sum(ps_norm * np.log2(ps_norm + 1e-10))
             max_entropy = np.log2(len(power_spectrum))
             normalized_entropy = spectral_entropy / max_entropy if max_entropy > 0 else 0
-            
         else:
-            low_freq_energy = 1.0
-            mid_freq_energy = 0.0
-            high_freq_energy = 0.0
-            shape_complexity = 0.0
-            boundary_roughness = 0.0
-            dominant_frequencies = []
-            dominant_magnitudes = []
-            normalized_entropy = 0.0
+            normalized_entropy = 0
         
-        # 提取前 num_descriptors 个傅立叶描述子（用于形状重建）
-        fd = normalized_coeffs[:num_descriptors]
+        # ===== 椭圆度 =====
+        # 第 2 个系数与第 1 个系数的比值（接近 1 = 接近圆形）
+        ellipticity = normalized_mags[1] / normalized_mags[0] if n_freqs > 1 and normalized_mags[0] > 0 else 0
         
-        # 计算重建误差（衡量描述子的充分性）
-        reconstructed = np.fft.ifft(np.concatenate([fd, np.zeros(n - num_descriptors)]))
-        reconstruction_error = np.mean(np.abs(z - reconstructed))
+        # 主要频率成分
+        sorted_indices = np.argsort(normalized_mags)[::-1]
+        dominant_frequencies = sorted_indices[:5].tolist()
+        dominant_magnitudes = normalized_mags[sorted_indices[:5]].tolist()
+        
+        # 傅立叶描述子
+        fd = np.abs(fft_coeffs[:num_descriptors]) / norm_factor
+        
+        # ===== 综合指标 =====
+        # 不规则性指数：综合高频能量、中频能量和边界粗糙度
+        irregularity_index = 0.5 * high_freq_energy + 0.3 * mid_freq_energy + 0.2 * min(boundary_roughness, 1.0)
+        
+        # 平滑度指数：基于能量集中度
+        smoothness_index = 1 - shape_complexity
         
         return {
-            'fourier_descriptors': np.abs(fd).tolist(),
+            'fourier_descriptors': fd.tolist(),
             'low_freq_energy': float(low_freq_energy),
             'mid_freq_energy': float(mid_freq_energy),
             'high_freq_energy': float(high_freq_energy),
             'shape_complexity': float(shape_complexity),
-            'boundary_roughness': float(boundary_roughness),
+            'boundary_roughness': float(min(boundary_roughness, 10.0)),  # 限制最大值
             'dominant_frequencies': dominant_frequencies,
             'dominant_magnitudes': dominant_magnitudes,
             'spectral_entropy': float(normalized_entropy),
-            'reconstruction_error': float(reconstruction_error),
-            'total_energy': float(total_energy),
+            'ellipticity': float(ellipticity),
+            'energy_90_coeffs': int(energy_90),
+            'energy_95_coeffs': int(energy_95),
+            'energy_99_coeffs': int(energy_99),
+            'total_coefficients': n_freqs,
             # 临床相关指标
-            'irregularity_index': float(high_freq_energy + 0.5 * mid_freq_energy),  # 不规则性指数
-            'smoothness_index': float(low_freq_energy),  # 平滑度指数
+            'irregularity_index': float(irregularity_index),
+            'smoothness_index': float(smoothness_index),
         }
     
     def visualize_fourier_analysis(
