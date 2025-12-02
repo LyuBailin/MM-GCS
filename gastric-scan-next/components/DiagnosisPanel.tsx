@@ -1,13 +1,22 @@
 "use client";
 
-import React from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useSettings } from '@/contexts/SettingsContext';
 import { calculateDiagnosis, generateNarrativeReport, generateSummaryPoints, getFeatureDescriptions } from '@/lib/diagnosis';
 import { ConceptState, Patient } from '@/types';
-import { Activity, AlignLeft, AlertTriangle, BarChart2, ChevronDown, FileText, Maximize2, Ruler, Tag, Terminal, User, X, Download, FileDown } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import { Activity, AlignLeft, AlertTriangle, BarChart2, ChevronDown, FileText, Maximize2, Ruler, Tag, Terminal, User, X, Download, FileDown, Loader2 } from 'lucide-react';
 import { exportReportToPDF, exportSinglePatientToCSV } from '@/lib/export-utils';
 import toast from 'react-hot-toast';
+
+// 边界分析结果类型
+interface BoundaryAnalysisResult {
+  visualization_base64: string;
+  sii: number;
+  bci: number;
+  cri: number;
+  continuity: number;
+  predicted_stage: string;
+}
 
 interface DiagnosisPanelProps {
   state: ConceptState;
@@ -20,12 +29,69 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
   const [reportText, setReportText] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<'diagnosis' | 'clinical'>('diagnosis');
+  
+  // 边界分析状态
+  const [boundaryAnalysis, setBoundaryAnalysis] = useState<BoundaryAnalysisResult | null>(null);
+  const [isBoundaryLoading, setIsBoundaryLoading] = useState(false);
+  const [boundaryError, setBoundaryError] = useState<string | null>(null);
 
   const toggleExpanded = () => {
     const newExpanded = !isExpanded;
     setIsExpanded(newExpanded);
     onExpandedChange?.(newExpanded);
   };
+
+  // 加载边界分析
+  const loadBoundaryAnalysis = useCallback(async () => {
+    if (!patient?.image_url || !patient?.annotation_url) {
+      setBoundaryError('Missing image or annotation');
+      return;
+    }
+    
+    setIsBoundaryLoading(true);
+    setBoundaryError(null);
+    
+    try {
+      // 从 URL 提取文件路径
+      const imagePath = patient.image_url.replace('/api/image?path=', '');
+      const annotationPath = patient.annotation_url.replace('/api/image?path=', '');
+      
+      const response = await fetch('http://localhost:8001/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image_path: decodeURIComponent(imagePath),
+          annotation_path: decodeURIComponent(annotationPath)
+        })
+      });
+      
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      setBoundaryAnalysis({
+        visualization_base64: data.visualization_base64,
+        sii: data.metrics?.sii || 0,
+        bci: data.metrics?.bci || 0,
+        cri: data.metrics?.cri || 0,
+        continuity: data.metrics?.continuity || 0,
+        predicted_stage: data.predicted_stage || 'Unknown'
+      });
+    } catch (error) {
+      console.error('Boundary analysis failed:', error);
+      setBoundaryError(error instanceof Error ? error.message : 'Analysis failed');
+    } finally {
+      setIsBoundaryLoading(false);
+    }
+  }, [patient?.image_url, patient?.annotation_url]);
+
+  // 当展开报告时自动加载边界分析
+  useEffect(() => {
+    if (isExpanded && patient && !boundaryAnalysis && !isBoundaryLoading) {
+      loadBoundaryAnalysis();
+    }
+  }, [isExpanded, patient, boundaryAnalysis, isBoundaryLoading, loadBoundaryAnalysis]);
 
   const diagnosis = useMemo(() => calculateDiagnosis(state, patient), [state, patient]);
   const { tStage, nStage, probabilities, confidence, scores, flags, validation, reasoning } = diagnosis;
@@ -428,35 +494,89 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                         </div>
                                     </div>
                                 </div>
-                            </div>
+                                            </div>
 
-                            {/* Boundary Integrity Analysis - 占位符，实际应从API获取 */}
+                            {/* Boundary Integrity Analysis - 真实API数据 */}
                             <div className="bg-neutral-900/50 rounded-xl border border-cyan-500/30 overflow-hidden">
-                                <div className="px-2 py-1.5 border-b border-cyan-500/20 bg-cyan-900/20">
+                                <div className="px-2 py-1.5 border-b border-cyan-500/20 bg-cyan-900/20 flex items-center justify-between">
                                     <span className="text-[10px] text-cyan-300 uppercase tracking-wider">Boundary Analysis</span>
+                                    {boundaryAnalysis && (
+                                        <span className="text-[9px] text-cyan-400 bg-cyan-500/20 px-1 py-0.5 rounded">
+                                            {boundaryAnalysis.predicted_stage}
+                                        </span>
+                                    )}
                                 </div>
                                 <div className="p-2">
-                                    {/* 这里应该显示从 explainable API 获取的真实图片 */}
-                                    <div className="aspect-video bg-black rounded-lg flex items-center justify-center text-gray-600 text-xs">
-                                        <div className="text-center">
-                                            <Activity className="w-8 h-8 mx-auto mb-1 opacity-50" />
-                                            <div>Click &quot;Explainable Analysis&quot;</div>
-                                            <div className="text-[10px] text-gray-700">to generate boundary map</div>
+                                    {/* 加载中 */}
+                                    {isBoundaryLoading && (
+                                        <div className="aspect-video bg-black rounded-lg flex items-center justify-center">
+                                            <div className="text-center">
+                                                <Loader2 className="w-8 h-8 mx-auto mb-2 text-cyan-400 animate-spin" />
+                                                <div className="text-[10px] text-gray-500">Analyzing boundary...</div>
+                                            </div>
                                         </div>
-                                    </div>
+                                    )}
+                                    
+                                    {/* 错误状态 */}
+                                    {!isBoundaryLoading && boundaryError && (
+                                        <div className="aspect-video bg-black rounded-lg flex items-center justify-center">
+                                            <div className="text-center">
+                                                <AlertTriangle className="w-8 h-8 mx-auto mb-2 text-amber-500" />
+                                                <div className="text-[10px] text-gray-500">{boundaryError}</div>
+                                                <button 
+                                                    onClick={loadBoundaryAnalysis}
+                                                    className="mt-2 text-[9px] text-cyan-400 hover:text-cyan-300 underline"
+                                                >
+                                                    Retry
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                    
+                                    {/* 成功显示图片 */}
+                                    {!isBoundaryLoading && !boundaryError && boundaryAnalysis && (
+                                        <img 
+                                            src={`data:image/png;base64,${boundaryAnalysis.visualization_base64}`}
+                                            alt="Boundary Analysis"
+                                            className="w-full h-auto rounded-lg"
+                                        />
+                                    )}
+                                    
+                                    {/* 未加载状态 */}
+                                    {!isBoundaryLoading && !boundaryError && !boundaryAnalysis && (
+                                        <div className="aspect-video bg-black rounded-lg flex items-center justify-center text-gray-600 text-xs">
+                                            <div className="text-center">
+                                                <Activity className="w-8 h-8 mx-auto mb-1 opacity-50" />
+                                                <div className="text-[10px] text-gray-700">Loading...</div>
+                                            </div>
+                                        </div>
+                                    )}
+                                    
                                     {/* Metrics */}
-                                    <div className="mt-2 grid grid-cols-3 gap-1">
+                                    <div className="mt-2 grid grid-cols-4 gap-1">
                                         <div className="text-center p-1.5 bg-white/5 rounded">
-                                            <div className="text-[9px] text-gray-500">SII</div>
-                                            <div className="text-sm font-bold text-emerald-400">--</div>
+                                            <div className="text-[8px] text-gray-500">SII</div>
+                                            <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.sii > 0.5 ? 'text-red-400' : 'text-emerald-400') : 'text-gray-600'}`}>
+                                                {boundaryAnalysis ? boundaryAnalysis.sii.toFixed(2) : '--'}
+                                            </div>
                                         </div>
                                         <div className="text-center p-1.5 bg-white/5 rounded">
-                                            <div className="text-[9px] text-gray-500">BCI</div>
-                                            <div className="text-sm font-bold text-amber-400">--</div>
+                                            <div className="text-[8px] text-gray-500">BCI</div>
+                                            <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.bci > 0.5 ? 'text-red-400' : 'text-amber-400') : 'text-gray-600'}`}>
+                                                {boundaryAnalysis ? boundaryAnalysis.bci.toFixed(2) : '--'}
+                                            </div>
                                         </div>
                                         <div className="text-center p-1.5 bg-white/5 rounded">
-                                            <div className="text-[9px] text-gray-500">CRI</div>
-                                            <div className="text-sm font-bold text-blue-400">--</div>
+                                            <div className="text-[8px] text-gray-500">CRI</div>
+                                            <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.cri > 0.5 ? 'text-red-400' : 'text-blue-400') : 'text-gray-600'}`}>
+                                                {boundaryAnalysis ? boundaryAnalysis.cri.toFixed(2) : '--'}
+                                            </div>
+                                        </div>
+                                        <div className="text-center p-1.5 bg-white/5 rounded">
+                                            <div className="text-[8px] text-gray-500">CONT</div>
+                                            <div className={`text-sm font-bold ${boundaryAnalysis ? (boundaryAnalysis.continuity > 0.7 ? 'text-emerald-400' : 'text-amber-400') : 'text-gray-600'}`}>
+                                                {boundaryAnalysis ? boundaryAnalysis.continuity.toFixed(2) : '--'}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -546,6 +666,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                             </div>
                         </div>
                     </div>
+                </div>
             </div>
         </div>
       )}
@@ -761,7 +882,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                           <div className="text-xs p-2.5 bg-red-500/10 border border-red-500/20 rounded mb-2">
                             <div className="text-red-400 font-medium mb-1.5">
                               {language === 'zh' ? '高危因素:' : 'Risk Factors:'}
-                            </div>
+                                </div>
                             <div className="flex flex-wrap gap-1.5">
                               {[...reasoning.tStageFactors, ...reasoning.nStageFactors]
                                 .filter(f => f.impact === 'negative')
@@ -800,7 +921,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                             </div>
                           ))}
                         </div>
-                      </div>
+                </div>
                     </details>
                   </div>
                 )}
