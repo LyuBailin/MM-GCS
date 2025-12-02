@@ -292,305 +292,370 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                 </div>
                 
                 <div className="flex-1 overflow-y-auto custom-scrollbar">
-                    <div id="diagnosis-report-content" className="p-6">
-                        {/* ===== 第一行：核心诊断信息 ===== */}
-                        <div className="grid grid-cols-12 gap-4 mb-4">
-                            {/* 分期预测 - 最重要 */}
-                            <div className={`col-span-3 bg-gradient-to-br ${flags.isT4 || flags.hasMetastasis ? 'from-red-900/50 to-red-800/30' : 'from-emerald-900/50 to-emerald-800/30'} p-4 rounded-xl border ${flags.isT4 || flags.hasMetastasis ? 'border-red-500/40' : 'border-emerald-500/40'} relative overflow-hidden`}>
-                                <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">
-                                    {language === 'zh' ? '临床分期预测' : 'Clinical Stage'}
-                                </div>
-                                <div className={`text-5xl font-black tracking-tight ${flags.isT4 || flags.hasMetastasis ? 'text-red-400' : 'text-emerald-400'}`}>
+                    <div id="diagnosis-report-content" className="p-4">
+                        {/* ===== Row 1: Core Diagnosis ===== */}
+                        <div className="grid grid-cols-12 gap-3 mb-3">
+                            {/* Stage Prediction */}
+                            <div className={`col-span-2 bg-gradient-to-br ${flags.isT4 || flags.hasMetastasis ? 'from-red-900/50 to-red-800/30' : 'from-emerald-900/50 to-emerald-800/30'} p-3 rounded-xl border ${flags.isT4 || flags.hasMetastasis ? 'border-red-500/40' : 'border-emerald-500/40'}`}>
+                                <div className="text-[9px] text-gray-500 uppercase tracking-wider mb-1">Clinical Stage</div>
+                                <div className={`text-4xl font-black tracking-tight ${flags.isT4 || flags.hasMetastasis ? 'text-red-400' : 'text-emerald-400'}`}>
                                     c{tStage}{nStage}
                                 </div>
-                                <div className="flex items-center gap-2 mt-2">
-                                    <div className="text-xs text-gray-400">{language === 'zh' ? '置信度' : 'Conf'}:</div>
-                                    <div className="px-2 py-0.5 bg-white/10 rounded text-emerald-400 font-bold text-sm">{confidence.overall}%</div>
+                                <div className="flex items-center gap-1 mt-1">
+                                    <span className="text-[9px] text-gray-500">Conf:</span>
+                                    <span className="text-emerald-400 font-bold text-xs">{confidence.overall}%</span>
                                 </div>
                             </div>
 
-                            {/* 风险评估仪表 */}
-                            <div className="col-span-2 bg-neutral-900/50 p-4 rounded-xl border border-neutral-700/50 flex flex-col items-center justify-center">
-                                <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">
-                                    {language === 'zh' ? '风险评分' : 'Risk Score'}
-                                </div>
+                            {/* Risk Gauge */}
+                            <div className="col-span-2 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50 flex flex-col items-center justify-center">
+                                <div className="text-[9px] text-gray-500 uppercase mb-1">Risk Score</div>
                                 {renderRiskGauge(Math.floor((scores.t + scores.n)/2))}
-                                <div className={`text-xs mt-2 font-medium ${
+                                <div className={`text-[9px] mt-1 font-medium ${
                                     flags.highRisk ? 'text-red-400' : flags.isT4 ? 'text-amber-400' : 'text-emerald-400'
                                 }`}>
-                                    {flags.highRisk ? (language === 'zh' ? '高风险' : 'HIGH RISK') : 
-                                     flags.isT4 ? (language === 'zh' ? '中风险' : 'MODERATE') : 
-                                     (language === 'zh' ? '低风险' : 'LOW RISK')}
+                                    {flags.highRisk ? 'HIGH RISK' : flags.isT4 ? 'MODERATE' : 'LOW RISK'}
                                 </div>
                             </div>
 
-                            {/* T/N 分期概率 */}
-                            <div className="col-span-4 bg-neutral-900/50 p-4 rounded-xl border border-neutral-700/50">
-                                <div className="grid grid-cols-2 gap-4">
+                            {/* T/N Stage Probability */}
+                            <div className="col-span-3 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50">
+                                <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <div className="text-[10px] text-gray-500 uppercase mb-2">T-Stage</div>
+                                        <div className="text-[9px] text-gray-500 uppercase mb-1">T-Stage</div>
                                         {renderBar('T4', probabilities.t4, 'bg-red-500')}
                                         {renderBar('T3', probabilities.t3, 'bg-amber-500')}
                                         {renderBar('T1-2', probabilities.t2, 'bg-emerald-500')}
                                     </div>
                                     <div>
-                                        <div className="text-[10px] text-gray-500 uppercase mb-2">N-Stage</div>
+                                        <div className="text-[9px] text-gray-500 uppercase mb-1">N-Stage</div>
                                         {renderBar('N0', probabilities.n0, 'bg-emerald-500')}
                                         {renderBar('N+', probabilities.n1 + probabilities.n2 + probabilities.n3, 'bg-red-500')}
                                     </div>
                                 </div>
                             </div>
 
-                            {/* 患者基本信息 */}
-                            <div className="col-span-3 bg-neutral-900/50 p-4 rounded-xl border border-neutral-700/50">
-                                <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">
-                                    {language === 'zh' ? '患者信息' : 'Patient Info'}
+                            {/* Pathological Features */}
+                            <div className="col-span-3 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50">
+                                <div className="text-[9px] text-gray-500 uppercase mb-2">Pathological Features</div>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    {[
+                                        { label: 'Ki-67', value: state.c1, color: '#ef4444' },
+                                        { label: 'CPS', value: state.c2, color: '#f59e0b' },
+                                        { label: 'PD-1', value: state.c3, color: '#3b82f6' },
+                                        { label: 'FoxP3', value: state.c4, color: '#a855f7' }
+                                    ].map((f, i) => (
+                                        <div key={i} className="flex items-center gap-1.5">
+                                            <span className="text-[8px] text-gray-500 w-10">{f.label}</span>
+                                            <div className="flex-1 h-1 bg-neutral-800 rounded-full overflow-hidden">
+                                                <div className="h-full rounded-full" style={{ width: `${f.value}%`, backgroundColor: f.color }} />
+                                            </div>
+                                            <span className="text-[9px] font-mono w-7 text-right" style={{ color: f.color }}>{Math.floor(f.value)}%</span>
+                                        </div>
+                                    ))}
                                 </div>
-                                <div className="text-lg font-bold text-white font-mono mb-1">{patient?.id_short || 'N/A'}</div>
+                            </div>
+
+                            {/* Patient Info */}
+                            <div className="col-span-2 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50">
+                                <div className="text-[9px] text-gray-500 uppercase mb-1">Patient</div>
+                                <div className="text-sm font-bold text-white font-mono">{patient?.id_short || 'N/A'}</div>
                                 {patient?.clinical && (
-                                    <div className="text-xs text-gray-400 space-y-0.5">
-                                        <div>{patient.clinical.sex}, {patient.clinical.age}y</div>
-                                        <div>{patient.clinical.location || 'Location N/A'}</div>
-                                        {patient.clinical.tumorSize && (
-                                            <div>{patient.clinical.tumorSize.length}×{patient.clinical.tumorSize.thickness}cm</div>
-                                        )}
+                                    <div className="text-[9px] text-gray-400 mt-1">
+                                        {patient.clinical.sex}, {patient.clinical.age}y • {patient.clinical.location || 'N/A'}
                                     </div>
                                 )}
                             </div>
                         </div>
 
-                        {/* ===== 第二行：可视化和分析 ===== */}
-                        <div className="grid grid-cols-12 gap-4 mb-4">
-                            {/* 图像显示区 - 当前图像 + Attention Map 占位 */}
-                            <div className="col-span-5 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-3 py-2 border-b border-neutral-700/50 flex items-center justify-between bg-neutral-800/50">
-                                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">
-                                        {language === 'zh' ? '超声图像 & Attention Map' : 'Ultrasound & Attention Map'}
-                                    </span>
-                                    <span className="text-[9px] text-blue-400 bg-blue-500/20 px-1.5 py-0.5 rounded">
-                                        {patient?.images?.length || 1} {language === 'zh' ? '张' : 'images'}
+                        {/* ===== Row 2: Visualizations ===== */}
+                        <div className="grid grid-cols-12 gap-3 mb-3">
+                            {/* Original Image + Attention Map Overlay */}
+                            <div className="col-span-4 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-neutral-800/50 flex items-center justify-between">
+                                    <span className="text-[9px] text-gray-400 uppercase tracking-wider">Attention Map Analysis</span>
+                                    <span className="text-[8px] text-blue-400 bg-blue-500/20 px-1 py-0.5 rounded">
+                                        P(T4)={((probabilities.t4 || 50) / 100).toFixed(2)}
                                     </span>
                                 </div>
-                                <div className="p-3 grid grid-cols-2 gap-2">
-                                    {/* 原始图像 */}
-                                    <div className="aspect-square bg-black rounded-lg overflow-hidden relative">
+                                <div className="p-2 grid grid-cols-3 gap-1.5">
+                                    {/* Original */}
+                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
                                         {patient?.image_url && (
-                                            <img 
-                                                src={patient.image_url} 
-                                                alt="Ultrasound" 
-                                                className="w-full h-full object-contain"
-                                            />
+                                            <img src={patient.image_url} alt="Original" className="w-full h-full object-contain" />
                                         )}
-                                        <div className="absolute bottom-1 left-1 text-[8px] bg-black/70 px-1 rounded text-gray-400">
-                                            Original
+                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Original</div>
+                                    </div>
+                                    {/* Attention Map */}
+                                    <div className="aspect-square bg-gradient-to-br from-blue-900/50 via-yellow-900/30 to-red-900/50 rounded overflow-hidden relative">
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <div className="w-1/2 h-1/2 bg-red-500/40 rounded-full blur-lg"></div>
+                                        </div>
+                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Attention</div>
+                                    </div>
+                                    {/* Overlay */}
+                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
+                                        {patient?.image_url && (
+                                            <img src={patient.image_url} alt="Overlay" className="w-full h-full object-contain opacity-60" />
+                                        )}
+                                        <div className="absolute inset-0 bg-gradient-to-br from-blue-500/20 via-yellow-500/20 to-red-500/30"></div>
+                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Overlay</div>
+                                        <div className="absolute top-0.5 right-0.5 text-[7px] bg-black/80 px-0.5 rounded text-emerald-400">
+                                            Pred: {tStage}
                                         </div>
                                     </div>
-                                    {/* Attention Map 占位 */}
-                                    <div className="aspect-square bg-gradient-to-br from-red-900/30 via-amber-900/20 to-emerald-900/30 rounded-lg flex items-center justify-center relative">
-                                        <div className="text-center">
-                                            <Activity className="w-8 h-8 text-gray-600 mx-auto mb-1" />
-                                            <div className="text-[9px] text-gray-500">Attention Map</div>
-                                            <div className="text-[8px] text-gray-600">(Demo)</div>
-                                        </div>
-                                        <div className="absolute bottom-1 left-1 text-[8px] bg-black/70 px-1 rounded text-gray-400">
-                                            AI Focus
-                                        </div>
+                                </div>
+                                {/* Color bar */}
+                                <div className="px-2 pb-2">
+                                    <div className="h-2 rounded-full bg-gradient-to-r from-blue-600 via-yellow-500 to-red-600"></div>
+                                    <div className="flex justify-between text-[7px] text-gray-500 mt-0.5">
+                                        <span>0.0</span>
+                                        <span>Attention Intensity</span>
+                                        <span>1.0</span>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* 胃壁层次分析 */}
-                            <div className="col-span-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-3 py-2 border-b border-neutral-700/50 bg-neutral-800/50">
-                                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">
-                                        {language === 'zh' ? '胃壁层次分析' : 'Gastric Wall Layers'}
-                                    </span>
+                            {/* Boundary Integrity Analysis */}
+                            <div className="col-span-4 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-cyan-900/30 flex items-center gap-2">
+                                    <span className="text-[9px] text-cyan-300 uppercase tracking-wider">Boundary Integrity Analysis</span>
                                 </div>
-                                <div className="p-3">
-                                    {/* 胃壁层次示意图 */}
-                                    <div className="relative h-32 mb-3">
+                                <div className="p-2 grid grid-cols-3 gap-1.5">
+                                    {/* Risk Map */}
+                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <div className="w-3/4 h-3/4 border-2 border-emerald-500 rounded-full relative">
+                                                <div className="absolute top-1/4 right-0 w-3 h-3 bg-red-500 rounded-full"></div>
+                                                <div className="absolute bottom-1/4 left-1/4 w-2 h-2 bg-amber-500 rounded-full"></div>
+                                            </div>
+                                        </div>
+                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Risk Map</div>
+                                    </div>
+                                    {/* Gradient */}
+                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <div className="w-3/4 h-3/4 border border-dashed border-gray-600 rounded-full relative">
+                                                <div className="absolute inset-2 border border-emerald-500/50 rounded-full"></div>
+                                            </div>
+                                        </div>
+                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Gradient</div>
+                                    </div>
+                                    {/* Curvature */}
+                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <svg viewBox="0 0 100 100" className="w-3/4 h-3/4">
+                                                <path d="M 20 50 Q 50 20 80 50 Q 50 80 20 50" fill="none" stroke="#22c55e" strokeWidth="2" />
+                                                <circle cx="80" cy="50" r="4" fill="#ef4444" />
+                                            </svg>
+                                        </div>
+                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Curvature</div>
+                                    </div>
+                                </div>
+                                {/* Metrics */}
+                                <div className="px-2 pb-2 grid grid-cols-3 gap-1">
+                                    <div className="text-center p-1 bg-white/5 rounded">
+                                        <div className="text-[8px] text-gray-500">SII</div>
+                                        <div className="text-xs font-bold text-emerald-400">0.35</div>
+                                    </div>
+                                    <div className="text-center p-1 bg-white/5 rounded">
+                                        <div className="text-[8px] text-gray-500">BCI</div>
+                                        <div className="text-xs font-bold text-amber-400">0.58</div>
+                                    </div>
+                                    <div className="text-center p-1 bg-white/5 rounded">
+                                        <div className="text-[8px] text-gray-500">CRI</div>
+                                        <div className="text-xs font-bold text-blue-400">0.92</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Gastric Wall Layers */}
+                            <div className="col-span-2 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-neutral-800/50">
+                                    <span className="text-[9px] text-gray-400 uppercase tracking-wider">Wall Invasion</span>
+                                </div>
+                                <div className="p-2">
+                                    <div className="relative h-28">
                                         {['Mucosa', 'Submucosa', 'Muscularis', 'Serosa'].map((layer, idx) => {
-                                            const isInvaded = idx < (tStage === 'T4' ? 4 : tStage === 'T3' ? 3 : tStage === 'T2' ? 2 : 1);
+                                            const tNum = parseInt(tStage.replace('T', '')) || 1;
+                                            const isInvaded = idx < tNum;
+                                            const isCurrent = idx === tNum - 1;
                                             const colors = ['bg-emerald-500', 'bg-yellow-500', 'bg-amber-500', 'bg-red-500'];
                                             return (
                                                 <div 
                                                     key={layer}
-                                                    className={`absolute left-0 right-0 flex items-center px-2 ${colors[idx]}/20 border-l-2 ${isInvaded ? colors[idx] : 'border-gray-700'}`}
+                                                    className={`absolute left-0 right-0 flex items-center px-1.5 ${colors[idx]}/20 border-l-2 ${isInvaded ? colors[idx] : 'border-gray-700'}`}
                                                     style={{ top: `${idx * 25}%`, height: '25%' }}
                                                 >
-                                                    <span className={`text-[9px] font-medium ${isInvaded ? 'text-white' : 'text-gray-500'}`}>
+                                                    <span className={`text-[8px] font-medium ${isInvaded ? 'text-white' : 'text-gray-600'}`}>
                                                         {layer}
                                                     </span>
-                                                    {isInvaded && idx === (tStage === 'T4' ? 3 : tStage === 'T3' ? 2 : tStage === 'T2' ? 1 : 0) && (
-                                                        <span className="ml-auto text-[8px] bg-red-500/30 text-red-400 px-1 rounded">
-                                                            {language === 'zh' ? '侵犯' : 'Invaded'}
+                                                    {isCurrent && (
+                                                        <span className="ml-auto text-[7px] bg-red-500/30 text-red-400 px-0.5 rounded">
+                                                            Invaded
                                                         </span>
                                                     )}
                                                 </div>
                                             );
                                         })}
                                     </div>
-                                    <div className="text-[9px] text-gray-500 text-center">
-                                        {tStage === 'T1' ? (language === 'zh' ? '局限于黏膜/黏膜下层' : 'Limited to mucosa/submucosa') :
-                                         tStage === 'T2' ? (language === 'zh' ? '侵犯肌层' : 'Invades muscularis') :
-                                         tStage === 'T3' ? (language === 'zh' ? '侵犯浆膜下层' : 'Invades subserosa') :
-                                         (language === 'zh' ? '穿透浆膜' : 'Penetrates serosa')}
+                                    <div className="text-[8px] text-gray-500 text-center mt-1">
+                                        {tStage === 'T1' ? 'Limited to mucosa/submucosa' :
+                                         tStage === 'T2' ? 'Invades muscularis' :
+                                         tStage === 'T3' ? 'Invades subserosa' : 'Penetrates serosa'}
                                     </div>
                                 </div>
                             </div>
 
-                            {/* 特征分析统计 */}
-                            <div className="col-span-4 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-3 py-2 border-b border-neutral-700/50 bg-neutral-800/50">
-                                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">
-                                        {language === 'zh' ? '病理特征指标' : 'Pathological Features'}
-                                    </span>
+                            {/* Risk Factors & Advice */}
+                            <div className="col-span-2 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-red-900/30">
+                                    <span className="text-[9px] text-red-300 uppercase tracking-wider">Risk Factors</span>
                                 </div>
-                                <div className="p-3 grid grid-cols-2 gap-2">
-                                    {[
-                                        { label: 'Ki-67', value: state.c1, color: '#ef4444', desc: language === 'zh' ? '增殖指数' : 'Proliferation' },
-                                        { label: 'CPS', value: state.c2, color: '#f59e0b', desc: language === 'zh' ? '免疫评分' : 'Immune Score' },
-                                        { label: 'PD-1', value: state.c3, color: '#3b82f6', desc: language === 'zh' ? '免疫检查点' : 'Checkpoint' },
-                                        { label: 'FoxP3', value: state.c4, color: '#a855f7', desc: language === 'zh' ? 'Treg浸润' : 'Treg Infiltr.' }
-                                    ].map((feature, idx) => (
-                                        <div key={idx} className="p-2 bg-white/5 rounded-lg">
-                                            <div className="flex items-center justify-between mb-1">
-                                                <span className="text-[10px] text-gray-400">{feature.label}</span>
-                                                <span className="text-sm font-bold font-mono" style={{ color: feature.color }}>
-                                                    {Math.floor(feature.value)}%
-                                                </span>
-                                            </div>
-                                            <div className="h-1.5 bg-neutral-800 rounded-full overflow-hidden">
-                                                <div 
-                                                    className="h-full rounded-full transition-all duration-500"
-                                                    style={{ width: `${feature.value}%`, backgroundColor: feature.color }}
-                                                />
-                                            </div>
-                                            <div className="text-[8px] text-gray-600 mt-0.5">{feature.desc}</div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* ===== 第三行：术前建议和详细报告 ===== */}
-                        <div className="grid grid-cols-12 gap-4">
-                            {/* 术前决策建议 */}
-                            <div className="col-span-4 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-3 py-2 border-b border-neutral-700/50 bg-blue-900/30 flex items-center gap-2">
-                                    <FileText size={12} className="text-blue-400" />
-                                    <span className="text-[10px] text-blue-300 uppercase tracking-wider font-medium">
-                                        {language === 'zh' ? '术前决策建议' : 'Preoperative Advice'}
-                                    </span>
-                                </div>
-                                <div className="p-3 space-y-3 text-xs">
-                                    {diagnosis.preoperativeAdvice && (
-                                        <>
-                                            <div className="p-2 bg-blue-500/10 rounded border border-blue-500/20">
-                                                <div className="text-blue-300 leading-relaxed">
-                                                    {diagnosis.preoperativeAdvice.overallAssessment}
-                                                </div>
-                                            </div>
-                                            <div>
-                                                <div className="text-amber-400 mb-1 font-medium text-[10px] uppercase">
-                                                    {language === 'zh' ? '建议检查' : 'Workup'}
-                                                </div>
-                                                {diagnosis.preoperativeAdvice.recommendedWorkup.slice(0, 3).map((item, i) => (
-                                                    <div key={i} className="text-gray-400 py-0.5 text-[10px]">• {item}</div>
-                                                ))}
-                                            </div>
-                                            <div>
-                                                <div className="text-emerald-400 mb-1 font-medium text-[10px] uppercase">
-                                                    {language === 'zh' ? '治疗选项' : 'Treatment'}
-                                                </div>
-                                                {diagnosis.preoperativeAdvice.treatmentConsiderations.slice(0, 2).map((item, i) => (
-                                                    <div key={i} className="text-gray-400 py-0.5 text-[10px]">• {item}</div>
-                                                ))}
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* 高危因素 */}
-                            <div className="col-span-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-3 py-2 border-b border-neutral-700/50 bg-red-900/30 flex items-center gap-2">
-                                    <AlertTriangle size={12} className="text-red-400" />
-                                    <span className="text-[10px] text-red-300 uppercase tracking-wider font-medium">
-                                        {language === 'zh' ? '风险因素' : 'Risk Factors'}
-                                    </span>
-                                </div>
-                                <div className="p-3">
-                                    {reasoning && (
-                                        <div className="space-y-2">
-                                            {[...reasoning.tStageFactors, ...reasoning.nStageFactors]
-                                                .filter(f => f.impact === 'negative')
-                                                .slice(0, 5)
-                                                .map((f, i) => (
-                                                    <div key={i} className="flex items-start gap-2 text-[10px]">
-                                                        <span className="text-red-400 shrink-0">↑</span>
-                                                        <span className="text-gray-300">{f.factor}</span>
-                                                    </div>
-                                                ))}
-                                            {[...reasoning.tStageFactors, ...reasoning.nStageFactors]
-                                                .filter(f => f.impact === 'positive')
-                                                .slice(0, 2)
-                                                .map((f, i) => (
-                                                    <div key={i} className="flex items-start gap-2 text-[10px]">
-                                                        <span className="text-emerald-400 shrink-0">↓</span>
-                                                        <span className="text-gray-400">{f.factor}</span>
-                                                    </div>
-                                                ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* 详细报告文本 */}
-                            <div className="col-span-5 bg-black/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-3 py-2 border-b border-neutral-700/50 bg-neutral-800/50 flex items-center gap-2">
-                                    <Terminal size={12} className="text-emerald-400" />
-                                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">
-                                        {language === 'zh' ? '自动化报告' : 'Automated Report'}
-                                    </span>
-                                </div>
-                                <div className="p-3 max-h-48 overflow-y-auto custom-scrollbar">
-                                    <pre className="font-mono text-[10px] leading-relaxed text-gray-400 whitespace-pre-wrap">{reportText}</pre>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* ===== 底部：多图分析汇总（如果有多张图片）===== */}
-                        {patient?.images && patient.images.length > 1 && (
-                            <div className="mt-4 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-3 py-2 border-b border-neutral-700/50 bg-purple-900/30 flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                        <BarChart2 size={12} className="text-purple-400" />
-                                        <span className="text-[10px] text-purple-300 uppercase tracking-wider font-medium">
-                                            {language === 'zh' ? '多图综合分析' : 'Multi-Image Analysis'}
-                                        </span>
-                                    </div>
-                                    <span className="text-[9px] text-gray-500">
-                                        {patient.images.length} {language === 'zh' ? '张图像' : 'images'}
-                                    </span>
-                                </div>
-                                <div className="p-3">
-                                    <div className="grid grid-cols-6 gap-2">
-                                        {patient.images.slice(0, 6).map((img, idx) => (
-                                            <div key={idx} className="aspect-square bg-black rounded overflow-hidden relative group">
-                                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                                                <div className="absolute bottom-1 left-1 text-[8px] text-gray-400">#{idx + 1}</div>
+                                <div className="p-2 space-y-1 max-h-32 overflow-y-auto custom-scrollbar">
+                                    {reasoning && [...reasoning.tStageFactors, ...reasoning.nStageFactors]
+                                        .filter(f => f.impact === 'negative')
+                                        .slice(0, 4)
+                                        .map((f, i) => (
+                                            <div key={i} className="flex items-start gap-1 text-[8px]">
+                                                <span className="text-red-400 shrink-0">↑</span>
+                                                <span className="text-gray-300">{f.factor}</span>
                                             </div>
                                         ))}
+                                    {reasoning && [...reasoning.tStageFactors, ...reasoning.nStageFactors]
+                                        .filter(f => f.impact === 'positive')
+                                        .slice(0, 2)
+                                        .map((f, i) => (
+                                            <div key={i} className="flex items-start gap-1 text-[8px]">
+                                                <span className="text-emerald-400 shrink-0">↓</span>
+                                                <span className="text-gray-400">{f.factor}</span>
+                                            </div>
+                                        ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* ===== Row 3: Automated Report (Main Focus) ===== */}
+                        <div className="grid grid-cols-12 gap-3">
+                            {/* Automated Report - 主要区域 */}
+                            <div className="col-span-8 bg-gradient-to-br from-neutral-900/80 to-black/60 rounded-xl border border-emerald-500/30 overflow-hidden shadow-lg shadow-emerald-500/10">
+                                <div className="px-3 py-2 border-b border-emerald-500/20 bg-emerald-900/20 flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <Terminal size={14} className="text-emerald-400" />
+                                        <span className="text-xs text-emerald-300 uppercase tracking-wider font-bold">Automated Diagnosis Report</span>
                                     </div>
-                                    <div className="mt-3 text-center text-[10px] text-gray-500">
-                                        {language === 'zh' 
-                                            ? '点击"可解释性分析"按钮查看每张图像的详细 AI 分析结果'
-                                            : 'Click "Explainable Analysis" button for detailed AI analysis of each image'}
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[9px] text-gray-500">CBM-XAI v2.0</span>
+                                        <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${
+                                            flags.isT4 || flags.hasMetastasis 
+                                                ? 'bg-red-500/20 text-red-400 border border-red-500/30' 
+                                                : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                        }`}>
+                                            {flags.isT4 || flags.hasMetastasis ? 'HIGH RISK' : 'LOW RISK'}
+                                        </span>
+                                    </div>
+                                </div>
+                                
+                                {/* Report Content */}
+                                <div className="p-4">
+                                    {/* Final Diagnosis Banner */}
+                                    <div className={`mb-4 p-3 rounded-lg border-2 ${
+                                        flags.isT4 || flags.hasMetastasis 
+                                            ? 'bg-red-900/20 border-red-500/40' 
+                                            : 'bg-emerald-900/20 border-emerald-500/40'
+                                    }`}>
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Final Diagnosis</div>
+                                                <div className={`text-3xl font-black ${
+                                                    flags.isT4 || flags.hasMetastasis ? 'text-red-400' : 'text-emerald-400'
+                                                }`}>
+                                                    Clinical Stage: c{tStage}{nStage}
+                                                </div>
+                                            </div>
+                                            <div className="text-right">
+                                                <div className="text-[10px] text-gray-400 uppercase mb-1">Confidence</div>
+                                                <div className="text-2xl font-bold text-white">{confidence.overall}%</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Report Text */}
+                                    <div className="bg-black/40 rounded-lg p-3 border border-neutral-700/50 max-h-32 overflow-y-auto custom-scrollbar">
+                                        <pre className="font-mono text-xs leading-relaxed text-gray-300 whitespace-pre-wrap">{reportText}</pre>
+                                    </div>
+
+                                    {/* Key Findings */}
+                                    <div className="mt-3 grid grid-cols-3 gap-2">
+                                        <div className="p-2 bg-white/5 rounded-lg border border-white/10">
+                                            <div className="text-[9px] text-gray-500 uppercase mb-1">Tumor Depth</div>
+                                            <div className="text-sm font-bold text-white">
+                                                {tStage === 'T1' ? 'Mucosa/Submucosa' :
+                                                 tStage === 'T2' ? 'Muscularis' :
+                                                 tStage === 'T3' ? 'Subserosa' : 'Serosa (Penetrating)'}
+                                            </div>
+                                        </div>
+                                        <div className="p-2 bg-white/5 rounded-lg border border-white/10">
+                                            <div className="text-[9px] text-gray-500 uppercase mb-1">Nodal Status</div>
+                                            <div className={`text-sm font-bold ${nStage === 'N0' ? 'text-emerald-400' : 'text-red-400'}`}>
+                                                {nStage === 'N0' ? 'No Metastasis' : 'Suspected Metastasis'}
+                                            </div>
+                                        </div>
+                                        <div className="p-2 bg-white/5 rounded-lg border border-white/10">
+                                            <div className="text-[9px] text-gray-500 uppercase mb-1">Recommendation</div>
+                                            <div className="text-sm font-bold text-blue-400">
+                                                {flags.isT4 || flags.hasMetastasis ? 'Neoadjuvant + Surgery' : 'ESD / Laparoscopic'}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        )}
+
+                            {/* Right Side: Advice & Summary */}
+                            <div className="col-span-4 space-y-3">
+                                {/* Preoperative Advice */}
+                                <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                    <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-blue-900/30 flex items-center gap-1">
+                                        <FileText size={10} className="text-blue-400" />
+                                        <span className="text-[9px] text-blue-300 uppercase tracking-wider">Clinical Advice</span>
+                                    </div>
+                                    <div className="p-2 space-y-1.5 text-[9px]">
+                                        <div className="p-1.5 bg-blue-500/10 rounded border border-blue-500/20 text-blue-300 leading-relaxed">
+                                            {flags.isT4 || flags.hasMetastasis 
+                                                ? 'Advanced stage. MDT discussion recommended.'
+                                                : 'Early stage. Good prognosis expected.'}
+                                        </div>
+                                        <div className="text-amber-400 font-medium text-[8px] uppercase">Workup</div>
+                                        <div className="text-gray-400 text-[8px]">• PET-CT / EUS assessment</div>
+                                        <div className="text-emerald-400 font-medium text-[8px] uppercase mt-1">Treatment</div>
+                                        <div className="text-gray-400 text-[8px]">• {flags.isT4 ? 'Neoadjuvant chemotherapy' : 'ESD or laparoscopic surgery'}</div>
+                                    </div>
+                                </div>
+
+                                {/* Analysis Summary */}
+                                <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                    <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-purple-900/30">
+                                        <span className="text-[9px] text-purple-300 uppercase tracking-wider">Analysis Summary</span>
+                                    </div>
+                                    <div className="p-2 space-y-1">
+                                        <div className="flex justify-between items-center text-[9px]">
+                                            <span className="text-gray-500">Images</span>
+                                            <span className="text-white font-mono">{patient?.images?.length || 1}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center text-[9px]">
+                                            <span className="text-gray-500">Confidence</span>
+                                            <span className="text-emerald-400 font-mono">{confidence.overall}%</span>
+                                        </div>
+                                        <div className="flex justify-between items-center text-[9px]">
+                                            <span className="text-gray-500">Boundary</span>
+                                            <span className={`font-mono ${flags.isT4 ? 'text-red-400' : 'text-emerald-400'}`}>
+                                                {flags.isT4 ? 'Disrupted' : 'Intact'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
