@@ -43,8 +43,9 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
 
   // 加载边界分析
   const loadBoundaryAnalysis = useCallback(async () => {
-    if (!patient?.image_url || !patient?.annotation_url) {
-      setBoundaryError('Missing image or annotation');
+    // 使用 overlay_url 作为标注文件路径
+    if (!patient?.image_url || !patient?.overlay_url) {
+      setBoundaryError('Missing image or overlay');
       return;
     }
     
@@ -54,14 +55,14 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
     try {
       // 从 URL 提取文件路径
       const imagePath = patient.image_url.replace('/api/image?path=', '');
-      const annotationPath = patient.annotation_url.replace('/api/image?path=', '');
+      const overlayPath = patient.overlay_url.replace('/api/image?path=', '');
       
       const response = await fetch('http://localhost:8001/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           image_path: decodeURIComponent(imagePath),
-          annotation_path: decodeURIComponent(annotationPath)
+          annotation_path: decodeURIComponent(overlayPath)
         })
       });
       
@@ -84,7 +85,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
     } finally {
       setIsBoundaryLoading(false);
     }
-  }, [patient?.image_url, patient?.annotation_url]);
+  }, [patient?.image_url, patient?.overlay_url]);
 
   // 当展开报告时自动加载边界分析
   useEffect(() => {
@@ -403,11 +404,11 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                             </div>
 
                             {/* Report Text - Large */}
-                            <div className="bg-black/60 rounded-xl border border-neutral-700/50 overflow-hidden">
+                            <div className="bg-black/60 rounded-xl border border-neutral-700/50 overflow-hidden flex-1">
                                 <div className="px-3 py-2 border-b border-neutral-700/50 bg-neutral-800/50">
                                     <span className="text-xs text-gray-400 uppercase tracking-wider">Detailed Report</span>
                                 </div>
-                                <div className="p-4 max-h-48 overflow-y-auto custom-scrollbar">
+                                <div className="p-4 h-64 overflow-y-auto custom-scrollbar">
                                     <pre className="font-mono text-sm leading-relaxed text-gray-300 whitespace-pre-wrap">{reportText}</pre>
                                 </div>
                             </div>
