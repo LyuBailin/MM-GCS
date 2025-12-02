@@ -292,190 +292,183 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                 </div>
                 
                 <div className="flex-1 overflow-y-auto custom-scrollbar">
-                    <div id="diagnosis-report-content" className="p-4">
-                        {/* ===== Row 1: Core Diagnosis ===== */}
-                        <div className="grid grid-cols-12 gap-3 mb-3">
-                            {/* Stage Prediction */}
-                            <div className={`col-span-2 bg-gradient-to-br ${flags.isT4 || flags.hasMetastasis ? 'from-red-900/50 to-red-800/30' : 'from-emerald-900/50 to-emerald-800/30'} p-3 rounded-xl border ${flags.isT4 || flags.hasMetastasis ? 'border-red-500/40' : 'border-emerald-500/40'}`}>
-                                <div className="text-[9px] text-gray-500 uppercase tracking-wider mb-1">Clinical Stage</div>
-                                <div className={`text-4xl font-black tracking-tight ${flags.isT4 || flags.hasMetastasis ? 'text-red-400' : 'text-emerald-400'}`}>
-                                    c{tStage}{nStage}
-                                </div>
-                                <div className="flex items-center gap-1 mt-1">
-                                    <span className="text-[9px] text-gray-500">Conf:</span>
-                                    <span className="text-emerald-400 font-bold text-xs">{confidence.overall}%</span>
-                                </div>
-                            </div>
-
-                            {/* Risk Gauge */}
-                            <div className="col-span-2 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50 flex flex-col items-center justify-center">
-                                <div className="text-[9px] text-gray-500 uppercase mb-1">Risk Score</div>
-                                {renderRiskGauge(Math.floor((scores.t + scores.n)/2))}
-                                <div className={`text-[9px] mt-1 font-medium ${
-                                    flags.highRisk ? 'text-red-400' : flags.isT4 ? 'text-amber-400' : 'text-emerald-400'
-                                }`}>
-                                    {flags.highRisk ? 'HIGH RISK' : flags.isT4 ? 'MODERATE' : 'LOW RISK'}
-                                </div>
-                            </div>
-
-                            {/* T/N Stage Probability */}
-                            <div className="col-span-3 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50">
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <div className="text-[9px] text-gray-500 uppercase mb-1">T-Stage</div>
-                                        {renderBar('T4', probabilities.t4, 'bg-red-500')}
-                                        {renderBar('T3', probabilities.t3, 'bg-amber-500')}
-                                        {renderBar('T1-2', probabilities.t2, 'bg-emerald-500')}
+                    <div id="diagnosis-report-content" className="p-4 flex gap-4">
+                        {/* ===== LEFT SIDE: AUTOMATED DIAGNOSIS REPORT (Main) ===== */}
+                        <div className="flex-1 min-w-0 space-y-3">
+                            {/* Header with Stage */}
+                            <div className={`bg-gradient-to-br ${flags.isT4 || flags.hasMetastasis ? 'from-red-900/50 to-red-800/30' : 'from-emerald-900/50 to-emerald-800/30'} p-4 rounded-xl border-2 ${flags.isT4 || flags.hasMetastasis ? 'border-red-500/40' : 'border-emerald-500/40'}`}>
+                                <div className="flex items-center justify-between mb-3">
+                                    <div className="flex items-center gap-3">
+                                        <Terminal size={20} className={flags.isT4 || flags.hasMetastasis ? 'text-red-400' : 'text-emerald-400'} />
+                                        <span className="text-sm font-bold text-white uppercase tracking-wider">Automated Diagnosis Report</span>
                                     </div>
-                                    <div>
-                                        <div className="text-[9px] text-gray-500 uppercase mb-1">N-Stage</div>
-                                        {renderBar('N0', probabilities.n0, 'bg-emerald-500')}
-                                        {renderBar('N+', probabilities.n1 + probabilities.n2 + probabilities.n3, 'bg-red-500')}
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[10px] text-gray-500">CBM-XAI v2.0</span>
+                                        <span className={`px-2 py-1 rounded text-xs font-bold ${
+                                            flags.isT4 || flags.hasMetastasis 
+                                                ? 'bg-red-500/30 text-red-300 border border-red-500/50' 
+                                                : 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/50'
+                                        }`}>
+                                            {flags.isT4 || flags.hasMetastasis ? 'HIGH RISK' : 'LOW RISK'}
+                                        </span>
                                     </div>
                                 </div>
-                            </div>
-
-                            {/* Pathological Features */}
-                            <div className="col-span-3 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50">
-                                <div className="text-[9px] text-gray-500 uppercase mb-2">Pathological Features</div>
-                                <div className="grid grid-cols-2 gap-1.5">
-                                    {[
-                                        { label: 'Ki-67', value: state.c1, color: '#ef4444' },
-                                        { label: 'CPS', value: state.c2, color: '#f59e0b' },
-                                        { label: 'PD-1', value: state.c3, color: '#3b82f6' },
-                                        { label: 'FoxP3', value: state.c4, color: '#a855f7' }
-                                    ].map((f, i) => (
-                                        <div key={i} className="flex items-center gap-1.5">
-                                            <span className="text-[8px] text-gray-500 w-10">{f.label}</span>
-                                            <div className="flex-1 h-1 bg-neutral-800 rounded-full overflow-hidden">
-                                                <div className="h-full rounded-full" style={{ width: `${f.value}%`, backgroundColor: f.color }} />
-                                            </div>
-                                            <span className="text-[9px] font-mono w-7 text-right" style={{ color: f.color }}>{Math.floor(f.value)}%</span>
+                                
+                                {/* Final Diagnosis */}
+                                <div className="flex items-end justify-between">
+                                    <div>
+                                        <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Final Diagnosis</div>
+                                        <div className={`text-5xl font-black tracking-tight ${flags.isT4 || flags.hasMetastasis ? 'text-red-400' : 'text-emerald-400'}`}>
+                                            c{tStage}{nStage}
                                         </div>
-                                    ))}
+                                    </div>
+                                    <div className="text-right">
+                                        <div className="text-xs text-gray-400 uppercase mb-1">Confidence</div>
+                                        <div className="text-3xl font-bold text-white">{confidence.overall}%</div>
+                                    </div>
+                                    <div className="text-right">
+                                        <div className="text-xs text-gray-400 uppercase mb-1">Patient</div>
+                                        <div className="text-lg font-bold text-white font-mono">{patient?.id_short || 'N/A'}</div>
+                                        {patient?.clinical && (
+                                            <div className="text-[10px] text-gray-500">{patient.clinical.sex}, {patient.clinical.age}y</div>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
 
-                            {/* Patient Info */}
-                            <div className="col-span-2 bg-neutral-900/50 p-3 rounded-xl border border-neutral-700/50">
-                                <div className="text-[9px] text-gray-500 uppercase mb-1">Patient</div>
-                                <div className="text-sm font-bold text-white font-mono">{patient?.id_short || 'N/A'}</div>
-                                {patient?.clinical && (
-                                    <div className="text-[9px] text-gray-400 mt-1">
-                                        {patient.clinical.sex}, {patient.clinical.age}y • {patient.clinical.location || 'N/A'}
+                            {/* Report Text - Large */}
+                            <div className="bg-black/60 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                <div className="px-3 py-2 border-b border-neutral-700/50 bg-neutral-800/50">
+                                    <span className="text-xs text-gray-400 uppercase tracking-wider">Detailed Report</span>
+                                </div>
+                                <div className="p-4 max-h-48 overflow-y-auto custom-scrollbar">
+                                    <pre className="font-mono text-sm leading-relaxed text-gray-300 whitespace-pre-wrap">{reportText}</pre>
+                                </div>
+                            </div>
+
+                            {/* Key Findings */}
+                            <div className="grid grid-cols-4 gap-2">
+                                <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50">
+                                    <div className="text-[10px] text-gray-500 uppercase mb-1">Tumor Depth</div>
+                                    <div className="text-sm font-bold text-white">
+                                        {tStage === 'T1' ? 'Mucosa' : tStage === 'T2' ? 'Muscularis' : tStage === 'T3' ? 'Subserosa' : 'Serosa'}
                                     </div>
-                                )}
+                                </div>
+                                <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50">
+                                    <div className="text-[10px] text-gray-500 uppercase mb-1">Nodal Status</div>
+                                    <div className={`text-sm font-bold ${nStage === 'N0' ? 'text-emerald-400' : 'text-red-400'}`}>
+                                        {nStage === 'N0' ? 'Negative' : 'Positive'}
+                                    </div>
+                                </div>
+                                <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50">
+                                    <div className="text-[10px] text-gray-500 uppercase mb-1">Risk Level</div>
+                                    <div className={`text-sm font-bold ${flags.highRisk ? 'text-red-400' : 'text-emerald-400'}`}>
+                                        {flags.highRisk ? 'High' : 'Low'}
+                                    </div>
+                                </div>
+                                <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50">
+                                    <div className="text-[10px] text-gray-500 uppercase mb-1">Recommendation</div>
+                                    <div className="text-sm font-bold text-blue-400">
+                                        {flags.isT4 ? 'Neoadjuvant' : 'Surgery'}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Stage Probabilities */}
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50">
+                                    <div className="text-xs text-gray-500 uppercase mb-2">T-Stage Probability</div>
+                                    {renderBar('T4', probabilities.t4, 'bg-red-500')}
+                                    {renderBar('T3', probabilities.t3, 'bg-amber-500')}
+                                    {renderBar('T1-2', probabilities.t2, 'bg-emerald-500')}
+                                </div>
+                                <div className="p-3 bg-neutral-900/50 rounded-xl border border-neutral-700/50">
+                                    <div className="text-xs text-gray-500 uppercase mb-2">N-Stage Probability</div>
+                                    {renderBar('N0', probabilities.n0, 'bg-emerald-500')}
+                                    {renderBar('N1', probabilities.n1, 'bg-yellow-500')}
+                                    {renderBar('N2+', probabilities.n2 + probabilities.n3, 'bg-red-500')}
+                                </div>
+                            </div>
+
+                            {/* Clinical Advice */}
+                            <div className="p-3 bg-blue-900/20 rounded-xl border border-blue-500/30">
+                                <div className="text-xs text-blue-300 uppercase mb-2 font-medium">Clinical Advice</div>
+                                <div className="text-sm text-blue-200 leading-relaxed">
+                                    {flags.isT4 || flags.hasMetastasis 
+                                        ? 'Advanced gastric cancer suspected. Recommend comprehensive staging with CT/MRI, PET-CT, and MDT discussion for neoadjuvant chemotherapy consideration.'
+                                        : 'Early gastric cancer likely (cT1/T2N0). Good prognosis expected. Consider ESD for T1a lesions or laparoscopic gastrectomy for deeper invasion.'}
+                                </div>
                             </div>
                         </div>
 
-                        {/* ===== Row 2: Visualizations ===== */}
-                        <div className="grid grid-cols-12 gap-3 mb-3">
-                            {/* Original Image + Attention Map Overlay */}
-                            <div className="col-span-4 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                        {/* ===== RIGHT SIDE: Visualizations ===== */}
+                        <div className="w-80 shrink-0 space-y-3">
+                            {/* Attention Map - Real Image */}
+                            <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
                                 <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-neutral-800/50 flex items-center justify-between">
-                                    <span className="text-[9px] text-gray-400 uppercase tracking-wider">Attention Map Analysis</span>
-                                    <span className="text-[8px] text-blue-400 bg-blue-500/20 px-1 py-0.5 rounded">
+                                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">Attention Map</span>
+                                    <span className="text-[9px] text-blue-400 bg-blue-500/20 px-1 py-0.5 rounded">
                                         P(T4)={((probabilities.t4 || 50) / 100).toFixed(2)}
                                     </span>
                                 </div>
-                                <div className="p-2 grid grid-cols-3 gap-1.5">
-                                    {/* Original */}
-                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
-                                        {patient?.image_url && (
-                                            <img src={patient.image_url} alt="Original" className="w-full h-full object-contain" />
-                                        )}
-                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Original</div>
-                                    </div>
-                                    {/* Attention Map */}
-                                    <div className="aspect-square bg-gradient-to-br from-blue-900/50 via-yellow-900/30 to-red-900/50 rounded overflow-hidden relative">
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                            <div className="w-1/2 h-1/2 bg-red-500/40 rounded-full blur-lg"></div>
+                                <div className="p-2">
+                                    {/* 使用真实的 attention.png 图片 */}
+                                    <img 
+                                        src="/attention.png" 
+                                        alt="Attention Map Analysis" 
+                                        className="w-full h-auto rounded-lg"
+                                    />
+                                    {/* Color bar */}
+                                    <div className="mt-2">
+                                        <div className="h-2 rounded-full bg-gradient-to-r from-blue-600 via-yellow-500 to-red-600"></div>
+                                        <div className="flex justify-between text-[8px] text-gray-500 mt-0.5">
+                                            <span>0.0</span>
+                                            <span>Attention Intensity</span>
+                                            <span>1.0</span>
                                         </div>
-                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Attention</div>
-                                    </div>
-                                    {/* Overlay */}
-                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
-                                        {patient?.image_url && (
-                                            <img src={patient.image_url} alt="Overlay" className="w-full h-full object-contain opacity-60" />
-                                        )}
-                                        <div className="absolute inset-0 bg-gradient-to-br from-blue-500/20 via-yellow-500/20 to-red-500/30"></div>
-                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Overlay</div>
-                                        <div className="absolute top-0.5 right-0.5 text-[7px] bg-black/80 px-0.5 rounded text-emerald-400">
-                                            Pred: {tStage}
-                                        </div>
-                                    </div>
-                                </div>
-                                {/* Color bar */}
-                                <div className="px-2 pb-2">
-                                    <div className="h-2 rounded-full bg-gradient-to-r from-blue-600 via-yellow-500 to-red-600"></div>
-                                    <div className="flex justify-between text-[7px] text-gray-500 mt-0.5">
-                                        <span>0.0</span>
-                                        <span>Attention Intensity</span>
-                                        <span>1.0</span>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Boundary Integrity Analysis */}
-                            <div className="col-span-4 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-cyan-900/30 flex items-center gap-2">
-                                    <span className="text-[9px] text-cyan-300 uppercase tracking-wider">Boundary Integrity Analysis</span>
+                            {/* Boundary Integrity Analysis - 占位符，实际应从API获取 */}
+                            <div className="bg-neutral-900/50 rounded-xl border border-cyan-500/30 overflow-hidden">
+                                <div className="px-2 py-1.5 border-b border-cyan-500/20 bg-cyan-900/20">
+                                    <span className="text-[10px] text-cyan-300 uppercase tracking-wider">Boundary Analysis</span>
                                 </div>
-                                <div className="p-2 grid grid-cols-3 gap-1.5">
-                                    {/* Risk Map */}
-                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                            <div className="w-3/4 h-3/4 border-2 border-emerald-500 rounded-full relative">
-                                                <div className="absolute top-1/4 right-0 w-3 h-3 bg-red-500 rounded-full"></div>
-                                                <div className="absolute bottom-1/4 left-1/4 w-2 h-2 bg-amber-500 rounded-full"></div>
-                                            </div>
+                                <div className="p-2">
+                                    {/* 这里应该显示从 explainable API 获取的真实图片 */}
+                                    <div className="aspect-video bg-black rounded-lg flex items-center justify-center text-gray-600 text-xs">
+                                        <div className="text-center">
+                                            <Activity className="w-8 h-8 mx-auto mb-1 opacity-50" />
+                                            <div>Click &quot;Explainable Analysis&quot;</div>
+                                            <div className="text-[10px] text-gray-700">to generate boundary map</div>
                                         </div>
-                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Risk Map</div>
                                     </div>
-                                    {/* Gradient */}
-                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                            <div className="w-3/4 h-3/4 border border-dashed border-gray-600 rounded-full relative">
-                                                <div className="absolute inset-2 border border-emerald-500/50 rounded-full"></div>
-                                            </div>
+                                    {/* Metrics */}
+                                    <div className="mt-2 grid grid-cols-3 gap-1">
+                                        <div className="text-center p-1.5 bg-white/5 rounded">
+                                            <div className="text-[9px] text-gray-500">SII</div>
+                                            <div className="text-sm font-bold text-emerald-400">--</div>
                                         </div>
-                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Gradient</div>
-                                    </div>
-                                    {/* Curvature */}
-                                    <div className="aspect-square bg-black rounded overflow-hidden relative">
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                            <svg viewBox="0 0 100 100" className="w-3/4 h-3/4">
-                                                <path d="M 20 50 Q 50 20 80 50 Q 50 80 20 50" fill="none" stroke="#22c55e" strokeWidth="2" />
-                                                <circle cx="80" cy="50" r="4" fill="#ef4444" />
-                                            </svg>
+                                        <div className="text-center p-1.5 bg-white/5 rounded">
+                                            <div className="text-[9px] text-gray-500">BCI</div>
+                                            <div className="text-sm font-bold text-amber-400">--</div>
                                         </div>
-                                        <div className="absolute bottom-0.5 left-0.5 text-[7px] bg-black/80 px-0.5 rounded text-gray-400">Curvature</div>
-                                    </div>
-                                </div>
-                                {/* Metrics */}
-                                <div className="px-2 pb-2 grid grid-cols-3 gap-1">
-                                    <div className="text-center p-1 bg-white/5 rounded">
-                                        <div className="text-[8px] text-gray-500">SII</div>
-                                        <div className="text-xs font-bold text-emerald-400">0.35</div>
-                                    </div>
-                                    <div className="text-center p-1 bg-white/5 rounded">
-                                        <div className="text-[8px] text-gray-500">BCI</div>
-                                        <div className="text-xs font-bold text-amber-400">0.58</div>
-                                    </div>
-                                    <div className="text-center p-1 bg-white/5 rounded">
-                                        <div className="text-[8px] text-gray-500">CRI</div>
-                                        <div className="text-xs font-bold text-blue-400">0.92</div>
+                                        <div className="text-center p-1.5 bg-white/5 rounded">
+                                            <div className="text-[9px] text-gray-500">CRI</div>
+                                            <div className="text-sm font-bold text-blue-400">--</div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Gastric Wall Layers */}
-                            <div className="col-span-2 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                            <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
                                 <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-neutral-800/50">
-                                    <span className="text-[9px] text-gray-400 uppercase tracking-wider">Wall Invasion</span>
+                                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">Wall Invasion Depth</span>
                                 </div>
                                 <div className="p-2">
-                                    <div className="relative h-28">
+                                    <div className="relative h-24">
                                         {['Mucosa', 'Submucosa', 'Muscularis', 'Serosa'].map((layer, idx) => {
                                             const tNum = parseInt(tStage.replace('T', '')) || 1;
                                             const isInvaded = idx < tNum;
@@ -484,14 +477,14 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                             return (
                                                 <div 
                                                     key={layer}
-                                                    className={`absolute left-0 right-0 flex items-center px-1.5 ${colors[idx]}/20 border-l-2 ${isInvaded ? colors[idx] : 'border-gray-700'}`}
+                                                    className={`absolute left-0 right-0 flex items-center px-2 ${colors[idx]}/20 border-l-2 ${isInvaded ? colors[idx] : 'border-gray-700'}`}
                                                     style={{ top: `${idx * 25}%`, height: '25%' }}
                                                 >
-                                                    <span className={`text-[8px] font-medium ${isInvaded ? 'text-white' : 'text-gray-600'}`}>
+                                                    <span className={`text-[9px] font-medium ${isInvaded ? 'text-white' : 'text-gray-600'}`}>
                                                         {layer}
                                                     </span>
                                                     {isCurrent && (
-                                                        <span className="ml-auto text-[7px] bg-red-500/30 text-red-400 px-0.5 rounded">
+                                                        <span className="ml-auto text-[8px] bg-red-500/30 text-red-400 px-1 rounded">
                                                             Invaded
                                                         </span>
                                                     )}
@@ -499,25 +492,20 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                             );
                                         })}
                                     </div>
-                                    <div className="text-[8px] text-gray-500 text-center mt-1">
-                                        {tStage === 'T1' ? 'Limited to mucosa/submucosa' :
-                                         tStage === 'T2' ? 'Invades muscularis' :
-                                         tStage === 'T3' ? 'Invades subserosa' : 'Penetrates serosa'}
-                                    </div>
                                 </div>
                             </div>
 
-                            {/* Risk Factors & Advice */}
-                            <div className="col-span-2 bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-red-900/30">
-                                    <span className="text-[9px] text-red-300 uppercase tracking-wider">Risk Factors</span>
+                            {/* Risk Factors */}
+                            <div className="bg-neutral-900/50 rounded-xl border border-red-500/30 overflow-hidden">
+                                <div className="px-2 py-1.5 border-b border-red-500/20 bg-red-900/20">
+                                    <span className="text-[10px] text-red-300 uppercase tracking-wider">Risk Factors</span>
                                 </div>
-                                <div className="p-2 space-y-1 max-h-32 overflow-y-auto custom-scrollbar">
+                                <div className="p-2 space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
                                     {reasoning && [...reasoning.tStageFactors, ...reasoning.nStageFactors]
                                         .filter(f => f.impact === 'negative')
                                         .slice(0, 4)
                                         .map((f, i) => (
-                                            <div key={i} className="flex items-start gap-1 text-[8px]">
+                                            <div key={i} className="flex items-start gap-1.5 text-[9px]">
                                                 <span className="text-red-400 shrink-0">↑</span>
                                                 <span className="text-gray-300">{f.factor}</span>
                                             </div>
@@ -526,138 +514,38 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                         .filter(f => f.impact === 'positive')
                                         .slice(0, 2)
                                         .map((f, i) => (
-                                            <div key={i} className="flex items-start gap-1 text-[8px]">
+                                            <div key={i} className="flex items-start gap-1.5 text-[9px]">
                                                 <span className="text-emerald-400 shrink-0">↓</span>
                                                 <span className="text-gray-400">{f.factor}</span>
                                             </div>
                                         ))}
                                 </div>
                             </div>
-                        </div>
 
-                        {/* ===== Row 3: Automated Report (Main Focus) ===== */}
-                        <div className="grid grid-cols-12 gap-3">
-                            {/* Automated Report - 主要区域 */}
-                            <div className="col-span-8 bg-gradient-to-br from-neutral-900/80 to-black/60 rounded-xl border border-emerald-500/30 overflow-hidden shadow-lg shadow-emerald-500/10">
-                                <div className="px-3 py-2 border-b border-emerald-500/20 bg-emerald-900/20 flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                        <Terminal size={14} className="text-emerald-400" />
-                                        <span className="text-xs text-emerald-300 uppercase tracking-wider font-bold">Automated Diagnosis Report</span>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[9px] text-gray-500">CBM-XAI v2.0</span>
-                                        <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${
-                                            flags.isT4 || flags.hasMetastasis 
-                                                ? 'bg-red-500/20 text-red-400 border border-red-500/30' 
-                                                : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                        }`}>
-                                            {flags.isT4 || flags.hasMetastasis ? 'HIGH RISK' : 'LOW RISK'}
-                                        </span>
-                                    </div>
+                            {/* Pathological Features */}
+                            <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
+                                <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-neutral-800/50">
+                                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">Pathological Features</span>
                                 </div>
-                                
-                                {/* Report Content */}
-                                <div className="p-4">
-                                    {/* Final Diagnosis Banner */}
-                                    <div className={`mb-4 p-3 rounded-lg border-2 ${
-                                        flags.isT4 || flags.hasMetastasis 
-                                            ? 'bg-red-900/20 border-red-500/40' 
-                                            : 'bg-emerald-900/20 border-emerald-500/40'
-                                    }`}>
-                                        <div className="flex items-center justify-between">
-                                            <div>
-                                                <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Final Diagnosis</div>
-                                                <div className={`text-3xl font-black ${
-                                                    flags.isT4 || flags.hasMetastasis ? 'text-red-400' : 'text-emerald-400'
-                                                }`}>
-                                                    Clinical Stage: c{tStage}{nStage}
-                                                </div>
+                                <div className="p-2 space-y-1.5">
+                                    {[
+                                        { label: 'Ki-67', value: state.c1, color: '#ef4444' },
+                                        { label: 'CPS', value: state.c2, color: '#f59e0b' },
+                                        { label: 'PD-1', value: state.c3, color: '#3b82f6' },
+                                        { label: 'FoxP3', value: state.c4, color: '#a855f7' }
+                                    ].map((f, i) => (
+                                        <div key={i} className="flex items-center gap-2">
+                                            <span className="text-[9px] text-gray-500 w-12">{f.label}</span>
+                                            <div className="flex-1 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                                                <div className="h-full rounded-full" style={{ width: `${f.value}%`, backgroundColor: f.color }} />
                                             </div>
-                                            <div className="text-right">
-                                                <div className="text-[10px] text-gray-400 uppercase mb-1">Confidence</div>
-                                                <div className="text-2xl font-bold text-white">{confidence.overall}%</div>
-                                            </div>
+                                            <span className="text-xs font-mono w-8 text-right" style={{ color: f.color }}>{Math.floor(f.value)}%</span>
                                         </div>
-                                    </div>
-
-                                    {/* Report Text */}
-                                    <div className="bg-black/40 rounded-lg p-3 border border-neutral-700/50 max-h-32 overflow-y-auto custom-scrollbar">
-                                        <pre className="font-mono text-xs leading-relaxed text-gray-300 whitespace-pre-wrap">{reportText}</pre>
-                                    </div>
-
-                                    {/* Key Findings */}
-                                    <div className="mt-3 grid grid-cols-3 gap-2">
-                                        <div className="p-2 bg-white/5 rounded-lg border border-white/10">
-                                            <div className="text-[9px] text-gray-500 uppercase mb-1">Tumor Depth</div>
-                                            <div className="text-sm font-bold text-white">
-                                                {tStage === 'T1' ? 'Mucosa/Submucosa' :
-                                                 tStage === 'T2' ? 'Muscularis' :
-                                                 tStage === 'T3' ? 'Subserosa' : 'Serosa (Penetrating)'}
-                                            </div>
-                                        </div>
-                                        <div className="p-2 bg-white/5 rounded-lg border border-white/10">
-                                            <div className="text-[9px] text-gray-500 uppercase mb-1">Nodal Status</div>
-                                            <div className={`text-sm font-bold ${nStage === 'N0' ? 'text-emerald-400' : 'text-red-400'}`}>
-                                                {nStage === 'N0' ? 'No Metastasis' : 'Suspected Metastasis'}
-                                            </div>
-                                        </div>
-                                        <div className="p-2 bg-white/5 rounded-lg border border-white/10">
-                                            <div className="text-[9px] text-gray-500 uppercase mb-1">Recommendation</div>
-                                            <div className="text-sm font-bold text-blue-400">
-                                                {flags.isT4 || flags.hasMetastasis ? 'Neoadjuvant + Surgery' : 'ESD / Laparoscopic'}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Right Side: Advice & Summary */}
-                            <div className="col-span-4 space-y-3">
-                                {/* Preoperative Advice */}
-                                <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                    <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-blue-900/30 flex items-center gap-1">
-                                        <FileText size={10} className="text-blue-400" />
-                                        <span className="text-[9px] text-blue-300 uppercase tracking-wider">Clinical Advice</span>
-                                    </div>
-                                    <div className="p-2 space-y-1.5 text-[9px]">
-                                        <div className="p-1.5 bg-blue-500/10 rounded border border-blue-500/20 text-blue-300 leading-relaxed">
-                                            {flags.isT4 || flags.hasMetastasis 
-                                                ? 'Advanced stage. MDT discussion recommended.'
-                                                : 'Early stage. Good prognosis expected.'}
-                                        </div>
-                                        <div className="text-amber-400 font-medium text-[8px] uppercase">Workup</div>
-                                        <div className="text-gray-400 text-[8px]">• PET-CT / EUS assessment</div>
-                                        <div className="text-emerald-400 font-medium text-[8px] uppercase mt-1">Treatment</div>
-                                        <div className="text-gray-400 text-[8px]">• {flags.isT4 ? 'Neoadjuvant chemotherapy' : 'ESD or laparoscopic surgery'}</div>
-                                    </div>
-                                </div>
-
-                                {/* Analysis Summary */}
-                                <div className="bg-neutral-900/50 rounded-xl border border-neutral-700/50 overflow-hidden">
-                                    <div className="px-2 py-1.5 border-b border-neutral-700/50 bg-purple-900/30">
-                                        <span className="text-[9px] text-purple-300 uppercase tracking-wider">Analysis Summary</span>
-                                    </div>
-                                    <div className="p-2 space-y-1">
-                                        <div className="flex justify-between items-center text-[9px]">
-                                            <span className="text-gray-500">Images</span>
-                                            <span className="text-white font-mono">{patient?.images?.length || 1}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-[9px]">
-                                            <span className="text-gray-500">Confidence</span>
-                                            <span className="text-emerald-400 font-mono">{confidence.overall}%</span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-[9px]">
-                                            <span className="text-gray-500">Boundary</span>
-                                            <span className={`font-mono ${flags.isT4 ? 'text-red-400' : 'text-emerald-400'}`}>
-                                                {flags.isT4 ? 'Disrupted' : 'Intact'}
-                                            </span>
-                                        </div>
-                                    </div>
+                                    ))}
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
             </div>
         </div>
       )}
