@@ -1,8 +1,8 @@
 """
-可解释性分析 API 服务
-Explainable Analysis API Service
+可解释性分析 API 服务 V2
+Explainable Analysis API Service V2
 
-提供 RESTful API 接口，供前端调用进行可解释性分析
+基于 V4 版本的边界分析算法，提供更专业的可视化
 
 启动方式:
     uvicorn explainable_api:app --reload --port 8001
@@ -28,17 +28,19 @@ from pydantic import BaseModel
 
 # 添加父目录到路径，以便导入 scripts 模块
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from scripts.explainable_features_v3 import ExplainableFeatureExtractorV3
+from scripts.explainable_features_v4 import ExplainableFeatureExtractorV4
 
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
+import matplotlib.patches as mpatches
 
 
 app = FastAPI(
-    title="Gastric Cancer Explainable AI API",
-    description="可解释性 AI 分析接口 - 基于法向梯度的边界验证算法",
-    version="1.0.0"
+    title="Gastric Cancer Explainable AI API V2",
+    description="可解释性 AI 分析接口 - 基于多尺度法向梯度的边界验证算法 V4",
+    version="2.0.0"
 )
 
 # CORS 配置
@@ -50,12 +52,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 初始化特征提取器
-extractor = ExplainableFeatureExtractorV3(
+# 初始化特征提取器 V4
+extractor = ExplainableFeatureExtractorV4(
     tolerance_pixels=8,
     track_offset=5,
     window_size=11,
-    pixel_spacing=0.1
+    pixel_spacing=0.1,
+    multi_scale=True,
+    scales=[3, 5, 7]
 )
 
 # 数据目录
@@ -76,6 +80,16 @@ class MorphologyData(BaseModel):
     area_mm2: Optional[float] = None
     circularity: Optional[float] = None
     irregularity: Optional[float] = None
+    aspect_ratio: Optional[float] = None
+
+
+class AlgorithmDetails(BaseModel):
+    """算法详细结果"""
+    num_weak_regions: int = 0
+    num_breach_regions: int = 0
+    num_high_risk_regions: int = 0
+    continuity: float = 0.0
+    mean_correlation: float = 0.0
 
 
 class AnalysisResponse(BaseModel):
@@ -88,7 +102,9 @@ class AnalysisResponse(BaseModel):
     bci: Optional[float] = None
     cri: Optional[float] = None
     composite_score: Optional[float] = None
+    invasion_score: Optional[float] = None
     morphology: Optional[MorphologyData] = None
+    algorithm_details: Optional[AlgorithmDetails] = None
     explanation: Optional[str] = None
     total_danger_regions: Optional[int] = None
     visualization_base64: Optional[str] = None
@@ -104,40 +120,64 @@ def generate_visualization_base64(
     result3: dict,
     results: dict
 ) -> str:
-    """生成可视化图像并返回 base64 编码"""
+    """生成专业的可视化图像并返回 base64 编码"""
     
-    fig = plt.figure(figsize=(16, 10))
+    # 设置专业配色
+    plt.style.use('dark_background')
     
-    # 1. 综合风险地图
-    ax1 = fig.add_subplot(2, 3, 1)
-    ax1.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+    # 自定义颜色映射
+    risk_colors = ['#00C853', '#FFEB3B', '#FF9800', '#F44336']  # 绿-黄-橙-红
+    risk_cmap = LinearSegmentedColormap.from_list('risk', risk_colors, N=256)
+    
+    fig = plt.figure(figsize=(16, 10), facecolor='#0a0a0a')
+    
+    # 主标题颜色
+    stage = results['predicted_t_stage']
+    stage_color = '#F44336' if 'T4' in stage else '#FF9800' if 'T3' in stage else '#4CAF50'
+    
+    fig.suptitle(
+        f"Boundary Integrity Analysis: {stage} ({results['confidence']})",
+        fontsize=14, fontweight='bold', color=stage_color, y=0.98
+    )
+    
+    # ============ 第一行：三个主要可视化 ============
     
     strengths = result1['boundary_strengths']
     diffs = result2['diff_values']
-    risks = result3['risk_scores']
+    risks = result3['constrained_risk']
     diff_max = np.percentile(diffs, 95) if len(diffs) > 0 else 1
     
-    # 综合风险
-    combined = (
-        (1 - strengths) * 0.5 +
-        (1 - diffs / (diff_max + 1e-6)) * 0.3 +
-        risks * 0.2
-    )
+    # 1. 综合风险热图
+    ax1 = fig.add_subplot(2, 3, 1)
+    ax1.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+    
+    combined_risk = (1 - strengths) * 0.6 + risks * 0.4
     
     for i in range(len(contour) - 1):
-        risk = combined[i]
-        if risk < 0.3:
-            color = (0, 0.8, 0)  # 绿色
-        elif risk < 0.5:
-            color = (1, 0.8, 0)  # 黄色
-        else:
-            color = (1, 0, 0)    # 红色
+        risk = combined_risk[i]
+        color = risk_cmap(risk)
         ax1.plot([contour[i, 0], contour[i+1, 0]], 
                 [contour[i, 1], contour[i+1, 1]], 
-                color=color, linewidth=2.5)
+                color=color, linewidth=3, solid_capstyle='round')
     
-    ax1.set_title(f'Risk Map - {results["predicted_t_stage"]}', fontsize=11, fontweight='bold')
+    # 标注危险区域
+    for region in result1['weak_regions']:
+        mid = (region['start'] + region['end']) // 2
+        if mid < len(contour):
+            ax1.scatter(contour[mid, 0], contour[mid, 1], 
+                       c='red', s=80, marker='x', linewidths=2, zorder=10)
+    
+    ax1.set_title(f'Risk Map - {stage}', fontsize=11, color='white', pad=10)
     ax1.axis('off')
+    
+    # 图例
+    legend_elements = [
+        mpatches.Patch(facecolor='#00C853', label='Low Risk'),
+        mpatches.Patch(facecolor='#FFEB3B', label='Medium'),
+        mpatches.Patch(facecolor='#F44336', label='High Risk'),
+    ]
+    ax1.legend(handles=legend_elements, loc='upper right', fontsize=8, 
+              facecolor='#1a1a1a', edgecolor='#333')
     
     # 2. 梯度强度图
     ax2 = fig.add_subplot(2, 3, 2)
@@ -145,99 +185,135 @@ def generate_visualization_base64(
     
     for i in range(len(contour) - 1):
         strength = strengths[i]
-        if strength > 0.3:
-            color = (0, 0.8, 0)
-        elif strength > 0.15:
-            color = (1, 0.8, 0)
-        else:
-            color = (1, 0, 0)
+        color = risk_cmap(1 - strength)
         ax2.plot([contour[i, 0], contour[i+1, 0]], 
                 [contour[i, 1], contour[i+1, 1]], 
-                color=color, linewidth=2)
+                color=color, linewidth=2.5)
     
-    ax2.set_title(f'Gradient (SII: {results["sii"]:.2f})', fontsize=10)
+    ax2.set_title(f'Gradient (SII: {results["sii"]:.2f})', fontsize=11, color='white', pad=10)
     ax2.axis('off')
     
-    # 3. 内外差异图
+    # 3. 曲率风险图
     ax3 = fig.add_subplot(2, 3, 3)
     ax3.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
     
     for i in range(len(contour) - 1):
-        diff = diffs[i] / diff_max if diff_max > 0 else 0
-        if diff > 0.5:
-            color = (0, 0.8, 0)
-        elif diff > 0.25:
-            color = (1, 0.8, 0)
-        else:
-            color = (1, 0, 0)
+        risk = risks[i]
+        color = risk_cmap(np.clip(risk * 2, 0, 1))
         ax3.plot([contour[i, 0], contour[i+1, 0]], 
                 [contour[i, 1], contour[i+1, 1]], 
-                color=color, linewidth=2)
+                color=color, linewidth=2.5)
     
-    ax3.set_title(f'Inner-Outer Diff', fontsize=10)
+    ax3.set_title(f'Curvature Risk (CRI: {results["cri"]:.2f})', fontsize=11, color='white', pad=10)
     ax3.axis('off')
     
-    # 4. 梯度曲线
-    ax4 = fig.add_subplot(2, 3, 4)
+    # ============ 第二行：曲线图和报告 ============
+    
     angles = np.linspace(0, 360, len(strengths), endpoint=False)
-    ax4.fill_between(angles, strengths, alpha=0.3, color='blue')
-    ax4.plot(angles, strengths, 'b-', linewidth=1)
-    ax4.axhline(y=0.15, color='r', linestyle='--', alpha=0.7, label='Threshold')
-    ax4.set_xlabel('Angle')
-    ax4.set_ylabel('Gradient')
-    ax4.set_title('Boundary Gradient', fontsize=10)
+    
+    # 4. 边界强度曲线
+    ax4 = fig.add_subplot(2, 3, 4)
+    ax4.fill_between(angles, strengths, alpha=0.3, color='#2196F3')
+    ax4.plot(angles, strengths, color='#2196F3', linewidth=1.5, label='Boundary Strength')
+    ax4.axhline(y=result1['adaptive_threshold'], color='#F44336', linestyle='--', 
+               alpha=0.8, linewidth=1.5, label=f'Threshold ({result1["adaptive_threshold"]:.2f})')
+    ax4.axhline(y=results['sii'], color='#4CAF50', linestyle=':', 
+               alpha=0.8, linewidth=1.5, label=f'SII ({results["sii"]:.2f})')
+    
+    # 标记弱区域
+    for region in result1['weak_regions']:
+        ax4.axvspan(region['start'], region['end'], alpha=0.3, color='#F44336')
+    
+    ax4.set_xlabel('Angle (degrees)', fontsize=10, color='#888')
+    ax4.set_ylabel('Gradient Strength', fontsize=10, color='#888')
+    ax4.set_title('Boundary Gradient', fontsize=11, color='white', pad=10)
+    ax4.legend(fontsize=8, loc='upper right', facecolor='#1a1a1a', edgecolor='#333')
     ax4.set_xlim(0, 360)
     ax4.set_ylim(0, 1)
-    ax4.grid(True, alpha=0.3)
+    ax4.grid(True, alpha=0.2, color='#444')
+    ax4.tick_params(colors='#888')
+    ax4.set_facecolor('#0d0d0d')
     
-    # 5. 内外轨对比
+    # 5. 双轨曲线
     ax5 = fig.add_subplot(2, 3, 5)
-    ax5.plot(angles, result2['inner_values'], 'b-', alpha=0.7, label='Inner')
-    ax5.plot(angles, result2['outer_values'], 'r-', alpha=0.7, label='Outer')
+    ax5.plot(angles, result2['inner_values'], color='#2196F3', alpha=0.8, 
+            linewidth=1.5, label='Inner')
+    ax5.plot(angles, result2['outer_values'], color='#FF9800', alpha=0.8, 
+            linewidth=1.5, label='Outer')
     ax5.fill_between(angles, result2['inner_values'], result2['outer_values'], 
-                    alpha=0.2, color='green')
-    ax5.set_xlabel('Angle')
-    ax5.set_ylabel('Intensity')
-    ax5.set_title('Bilinear Tracks', fontsize=10)
-    ax5.legend(fontsize=8)
-    ax5.set_xlim(0, 360)
-    ax5.grid(True, alpha=0.3)
+                    alpha=0.2, color='#4CAF50')
     
-    # 6. 诊断摘要
+    ax5.set_xlabel('Angle (degrees)', fontsize=10, color='#888')
+    ax5.set_ylabel('Intensity', fontsize=10, color='#888')
+    ax5.set_title('Bilinear Tracks', fontsize=11, color='white', pad=10)
+    ax5.legend(fontsize=8, loc='upper right', facecolor='#1a1a1a', edgecolor='#333')
+    ax5.set_xlim(0, 360)
+    ax5.grid(True, alpha=0.2, color='#444')
+    ax5.tick_params(colors='#888')
+    ax5.set_facecolor('#0d0d0d')
+    
+    # 6. 诊断报告
     ax6 = fig.add_subplot(2, 3, 6)
     ax6.axis('off')
+    ax6.set_facecolor('#0d0d0d')
     
     morph = results.get('morphology', {})
-    report = f"""
-DIAGNOSIS SUMMARY
-{'='*35}
-
-Predicted: {results['predicted_t_stage']}
-Confidence: {results['confidence']}
-
-MORPHOLOGY:
-- Diameter: {morph.get('equivalent_diameter_mm', 0):.1f} mm
-- Area: {morph.get('area_mm2', 0):.1f} mm²
-- Circularity: {morph.get('circularity', 0):.2f}
-
-BOUNDARY METRICS:
-- SII: {results['sii']:.3f}
-- BCI: {results['bci']:.3f}  
-- CRI: {results['cri']:.3f}
-
-Danger Zones: {results['total_danger_regions']}
-
-{results['explanation'][:80]}...
-"""
-    ax6.text(0.02, 0.98, report, transform=ax6.transAxes, 
-            fontsize=8, verticalalignment='top', fontfamily='monospace',
-            bbox=dict(boxstyle='round', facecolor='lightyellow', alpha=0.8))
     
-    plt.tight_layout()
+    # 构建报告
+    report_lines = [
+        ('DIAGNOSIS SUMMARY', 'title'),
+        ('-' * 32, 'line'),
+        (f'Predicted: {stage}', 'result'),
+        (f'Confidence: {results["confidence"]}', 'normal'),
+        ('', 'space'),
+        ('METRICS:', 'header'),
+        ('-' * 32, 'line'),
+        (f'  SII (Gradient):   {results["sii"]:.3f}', 'metric'),
+        (f'  BCI (Boundary):   {results["bci"]:.3f}', 'metric'),
+        (f'  CRI (Curvature):  {results["cri"]:.3f}', 'metric'),
+        ('', 'space'),
+        (f'Danger Zones: {results["total_danger_regions"]}', 'warning' if results["total_danger_regions"] > 10 else 'normal'),
+        ('', 'space'),
+        ('-' * 32, 'line'),
+        (results['explanation'][:60] + '...', 'explanation'),
+    ]
+    
+    y_pos = 0.95
+    for text, style in report_lines:
+        if style == 'title':
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=12, 
+                    fontweight='bold', color='white', fontfamily='monospace')
+        elif style == 'line':
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=9, 
+                    color='#444', fontfamily='monospace')
+        elif style == 'result':
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=14, 
+                    fontweight='bold', color=stage_color, fontfamily='monospace')
+        elif style == 'header':
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=10, 
+                    fontweight='bold', color='#888', fontfamily='monospace')
+        elif style == 'metric':
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=10, 
+                    color='#aaa', fontfamily='monospace')
+        elif style == 'warning':
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=10, 
+                    color='#F44336', fontfamily='monospace')
+        elif style == 'explanation':
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=9, 
+                    color='#888', fontfamily='monospace', wrap=True)
+        elif style == 'space':
+            pass
+        else:
+            ax6.text(0.05, y_pos, text, transform=ax6.transAxes, fontsize=10, 
+                    color='#888', fontfamily='monospace')
+        y_pos -= 0.06
+    
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
     
     # 保存到内存
     buf = BytesIO()
-    plt.savefig(buf, format='png', dpi=120, bbox_inches='tight')
+    plt.savefig(buf, format='png', dpi=120, bbox_inches='tight', 
+               facecolor='#0a0a0a', edgecolor='none')
     plt.close(fig)
     buf.seek(0)
     
@@ -249,8 +325,9 @@ Danger Zones: {results['total_danger_regions']}
 async def root():
     """API 根路径"""
     return {
-        "message": "Gastric Cancer Explainable AI API",
-        "version": "1.0.0",
+        "message": "Gastric Cancer Explainable AI API V2",
+        "version": "2.0.0",
+        "algorithm": "Multi-scale Normal Gradient Analysis V4",
         "endpoints": {
             "/analyze": "POST - 执行可解释性分析",
             "/patients": "GET - 获取可用患者列表",
@@ -262,7 +339,7 @@ async def root():
 @app.get("/health")
 async def health_check():
     """健康检查"""
-    return {"status": "healthy"}
+    return {"status": "healthy", "version": "2.0.0"}
 
 
 @app.get("/patients")
@@ -278,7 +355,6 @@ async def list_patients():
     patients = {}
     for img in images:
         name = img.stem
-        # 解析文件名: Chemo_4MC_1444273 (1)
         parts = name.split('_')
         if len(parts) >= 3:
             patient_id = parts[2].split(' ')[0]
@@ -299,7 +375,7 @@ async def list_patients():
 @app.post("/analyze", response_model=AnalysisResponse)
 async def analyze_patient(request: AnalysisRequest):
     """
-    执行可解释性分析
+    执行可解释性分析 (V4 算法)
     
     Args:
         request: 包含 patient_id 和可选的 image_name
@@ -313,7 +389,6 @@ async def analyze_patient(request: AnalysisRequest):
             image_path = IMAGES_DIR / request.image_name
             json_name = request.image_name.replace('.jpg', '.json')
         else:
-            # 根据 patient_id 查找第一张图像
             pattern = f"*_{request.patient_id}*.jpg"
             matches = list(IMAGES_DIR.glob(pattern))
             if not matches:
@@ -342,136 +417,43 @@ async def analyze_patient(request: AnalysisRequest):
                 error=f"Annotation not found: {json_path.name}"
             )
         
-        # 加载图像
+        # 使用 V4 提取器进行分析
+        results = extractor.analyze_image(
+            str(image_path),
+            str(json_path),
+            visualize=False  # 我们自己生成可视化
+        )
+        
+        # 加载图像用于可视化
         image = cv2.imread(str(image_path))
-        if image is None:
-            return AnalysisResponse(
-                success=False,
-                patient_id=request.patient_id,
-                error="Failed to load image"
-            )
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
-        # 加载标注
+        # 重新获取轮廓用于可视化
         points, image_size = extractor.load_annotation(str(json_path))
-        
-        # 创建 mask 并获取轮廓
         mask = extractor.create_mask_from_points(points, image_size)
         contour = extractor.get_smooth_contour(mask, num_points=360)
-        normals = extractor.compute_normals(contour)
-        curvatures = extractor.compute_curvature(contour)
         
-        # 计算形态学特征
-        morphology = extractor.compute_morphology_features(mask, contour)
-        
-        # 运行三个算法
-        result1 = extractor.algorithm1_normal_gradient(gray, contour, normals)
-        result2 = extractor.algorithm2_bilinear_correlation(gray, contour, normals)
-        result3 = extractor.algorithm3_curvature_gradient(
-            gray, contour, normals, curvatures, result1['boundary_strengths']
-        )
-        
-        # 综合评分
-        sii = result1['weakest_10_percentile']
-        bci = 1 - np.clip(result2['mean_correlation'], 0, 1)
-        cri = 1 - result3['mean_risk']
-        composite_score = 0.5 * sii + 0.3 * bci + 0.2 * cri
-        
-        total_danger_regions = (
-            result1['num_weak_regions'] + 
-            result2['num_breach_regions'] + 
-            result3['num_high_risk_regions']
-        )
-        
-        # 改进的 T 分期预测（结合形态学特征）
-        tumor_size = morphology['equivalent_diameter_mm']
-        circularity = morphology['circularity']
-        irregularity = morphology['irregularity']
-        
-        SMALL_THRESHOLD = 15
-        MEDIUM_THRESHOLD = 30
-        LARGE_THRESHOLD = 50
-        
-        if tumor_size < SMALL_THRESHOLD:
-            if circularity > 0.7 and irregularity < 1.3:
-                if sii > 0.2:
-                    predicted_stage = 'T1-T2'
-                    confidence = 'Medium'
-                    explanation = f'Small tumor (Ø{tumor_size:.1f}mm), regular shape, visible boundary (SII:{sii:.2f}), likely early stage'
-                else:
-                    predicted_stage = 'T2-T3'
-                    confidence = 'Low'
-                    explanation = f'Small tumor (Ø{tumor_size:.1f}mm), weak boundary (SII:{sii:.2f}), needs further evaluation'
-            else:
-                predicted_stage = 'T2-T3'
-                confidence = 'Low'
-                explanation = f'Small tumor (Ø{tumor_size:.1f}mm), irregular shape, comprehensive evaluation recommended'
-        elif tumor_size < MEDIUM_THRESHOLD:
-            if sii > 0.35 and circularity > 0.6:
-                predicted_stage = 'T2'
-                confidence = 'Medium'
-                explanation = f'Medium tumor (Ø{tumor_size:.1f}mm), clear boundary (SII:{sii:.2f}), tends to T2'
-            elif sii > 0.25:
-                predicted_stage = 'T3'
-                confidence = 'Medium'
-                explanation = f'Medium tumor (Ø{tumor_size:.1f}mm), moderate boundary (SII:{sii:.2f}), tends to T3'
-            elif sii > 0.15:
-                predicted_stage = 'T3-T4'
-                confidence = 'Medium'
-                explanation = f'Medium tumor (Ø{tumor_size:.1f}mm), weak boundary (SII:{sii:.2f}), possible serosal invasion'
-            else:
-                predicted_stage = 'T4'
-                confidence = 'High'
-                explanation = f'Medium tumor (Ø{tumor_size:.1f}mm), blurred boundary (SII:{sii:.2f}), highly suspected T4'
-        elif tumor_size < LARGE_THRESHOLD:
-            if sii > 0.3:
-                predicted_stage = 'T3'
-                confidence = 'Medium'
-                explanation = f'Large tumor (Ø{tumor_size:.1f}mm), visible boundary (SII:{sii:.2f}), tends to T3'
-            elif sii > 0.2:
-                predicted_stage = 'T3-T4'
-                confidence = 'Medium'
-                explanation = f'Large tumor (Ø{tumor_size:.1f}mm), weak boundary (SII:{sii:.2f}), possible serosal invasion'
-            else:
-                predicted_stage = 'T4'
-                confidence = 'High'
-                explanation = f'Large tumor (Ø{tumor_size:.1f}mm), blurred boundary (SII:{sii:.2f}), highly suspected serosal breach'
-        else:
-            if sii > 0.25:
-                predicted_stage = 'T3-T4'
-                confidence = 'Medium'
-                explanation = f'Very large tumor (Ø{tumor_size:.1f}mm), partially visible boundary (SII:{sii:.2f})'
-            else:
-                predicted_stage = 'T4'
-                confidence = 'High'
-                explanation = f'Very large tumor (Ø{tumor_size:.1f}mm), blurred boundary (SII:{sii:.2f}), highly suspected T4'
-        
-        # 危险区域修正
-        if total_danger_regions >= 5 and 'T4' not in predicted_stage:
-            if predicted_stage == 'T2':
-                predicted_stage = 'T2-T3'
-            elif predicted_stage == 'T3':
-                predicted_stage = 'T3-T4'
-            explanation += f'; {total_danger_regions} danger zones detected'
+        # 提取结果
+        morphology = results['morphology']
+        result1 = results['algorithm1']
+        result2 = results['algorithm2']
+        result3 = results['algorithm3']
         
         morphology_data = MorphologyData(
             diameter_mm=morphology['equivalent_diameter_mm'],
             area_mm2=morphology['area_mm2'],
             circularity=morphology['circularity'],
-            irregularity=morphology['irregularity']
+            irregularity=morphology['irregularity'],
+            aspect_ratio=morphology['aspect_ratio']
         )
         
-        results = {
-            'sii': float(sii),
-            'bci': float(bci),
-            'cri': float(cri),
-            'composite_score': float(composite_score),
-            'predicted_t_stage': predicted_stage,
-            'confidence': confidence,
-            'explanation': explanation,
-            'total_danger_regions': total_danger_regions,
-            'morphology': morphology,
-        }
+        algorithm_details = AlgorithmDetails(
+            num_weak_regions=result1['num_weak_regions'],
+            num_breach_regions=result2['num_breach_regions'],
+            num_high_risk_regions=result3['num_high_risk_regions'],
+            continuity=result1['continuity'],
+            mean_correlation=result2['mean_correlation']
+        )
         
         # 生成可视化
         viz_base64 = generate_visualization_base64(
@@ -481,15 +463,16 @@ async def analyze_patient(request: AnalysisRequest):
         return AnalysisResponse(
             success=True,
             patient_id=request.patient_id,
-            predicted_stage=predicted_stage,
-            confidence=confidence,
-            sii=float(sii),
-            bci=float(bci),
-            cri=float(cri),
-            composite_score=float(composite_score),
+            predicted_stage=results['predicted_t_stage'],
+            confidence=results['confidence'],
+            sii=results['sii'],
+            bci=results['bci'],
+            cri=results['cri'],
+            composite_score=results['composite_score'],
             morphology=morphology_data,
-            explanation=explanation,
-            total_danger_regions=total_danger_regions,
+            algorithm_details=algorithm_details,
+            explanation=results['explanation'],
+            total_danger_regions=results['total_danger_regions'],
             visualization_base64=viz_base64
         )
         
@@ -505,8 +488,7 @@ async def analyze_patient(request: AnalysisRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    print("Starting Explainable AI API server...")
+    print("Starting Explainable AI API V2 server...")
     print(f"Images directory: {IMAGES_DIR}")
     print(f"Annotations directory: {ANNOTATIONS_DIR}")
     uvicorn.run(app, host="0.0.0.0", port=8001)
-

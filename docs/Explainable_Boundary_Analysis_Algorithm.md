@@ -1,614 +1,479 @@
-# Explainable Boundary Analysis for Gastric Cancer T-Staging
+# 胃癌 T 分期可解释性边界分析算法
 
-## A Normal-Sampling Based Serosal Integrity Assessment Algorithm
+## Explainable Boundary Analysis Algorithm for Gastric Cancer T-Staging
 
----
-
-## Abstract
-
-This document presents a novel explainable AI algorithm for assessing gastric cancer T-staging through boundary integrity analysis. The algorithm employs three complementary approaches: (1) Normal-Weighted Gradient Sampling for boundary strength quantification, (2) Bilinear Track Correlation Analysis for tissue homogeneity detection, and (3) Curvature-Gradient Joint Risk Assessment for morphological breach identification. The composite scoring system integrates these metrics with tumor morphology to provide interpretable T-stage predictions.
-
-**Keywords:** Gastric Cancer, T-staging, Explainable AI, Boundary Analysis, Ultrasound Imaging
+**版本**: V4  
+**更新日期**: 2024
 
 ---
 
-## 1. Introduction
+## 1. 算法概述
 
-### 1.1 Clinical Background
+本算法旨在通过分析超声图像中肿瘤边界的完整性，为胃癌 T 分期提供可解释的辅助诊断。
 
-Gastric cancer T-staging is primarily determined by the depth of tumor invasion:
-- **T1**: Tumor invades lamina propria or submucosa
-- **T2**: Tumor invades muscularis propria
-- **T3**: Tumor penetrates subserosal connective tissue without invasion of visceral peritoneum
-- **T4**: Tumor invades serosa (visceral peritoneum) or adjacent structures
+### 1.1 核心思想
 
-The critical distinction between T3 and T4 lies in **serosal integrity** — whether the tumor has breached the outermost boundary.
+传统的图像分类方法将整个图像作为输入，输出一个分类结果，但无法解释决策依据。本算法采用**"边界验证"**策略：
 
-### 1.2 Problem Formulation
+- **T1-T2**: 肿瘤局限于黏膜/黏膜下层，边界清晰完整
+- **T3**: 肿瘤侵犯浆膜下层，边界部分模糊
+- **T4**: 肿瘤穿透浆膜，边界明显断裂
 
-Given:
-- A grayscale ultrasound image $I \in \mathbb{R}^{H \times W}$
-- A manually annotated tumor contour $\mathcal{C} = \{P_i\}_{i=1}^{N}$
+我们将这个问题转化为：**验证肿瘤边界是"完整的墙"还是"有漏洞的墙"**。
 
-Objective: Assess the probability of serosal breach by analyzing the boundary region.
+### 1.2 技术路线
 
-### 1.3 Core Hypothesis
-
-> **"A well-preserved serosa manifests as a high-gradient boundary separating heterogeneous tissue regions; serosal breach results in gradient attenuation and tissue homogenization across the boundary."**
-
----
-
-## 2. Mathematical Framework
-
-### 2.1 Notation
-
-| Symbol | Definition |
-|--------|------------|
-| $I(x,y)$ | Image intensity at pixel $(x,y)$ |
-| $\mathcal{C}$ | Tumor contour (closed curve) |
-| $P_i = (x_i, y_i)$ | $i$-th contour point |
-| $\vec{N}_i$ | Outward normal vector at $P_i$ |
-| $\kappa_i$ | Local curvature at $P_i$ |
-| $\nabla I$ | Image gradient field |
-| $\tau$ | Normal sampling tolerance (pixels) |
-| $\delta$ | Track offset distance (pixels) |
-
-### 2.2 Coordinate System
-
-We adopt a **boundary-centric coordinate system** where each contour point $P_i$ defines a local frame:
-- **Tangent axis**: $\vec{T}_i$ (along the boundary)
-- **Normal axis**: $\vec{N}_i$ (perpendicular, pointing outward)
-
----
-
-## 3. Preprocessing Pipeline
-
-### 3.1 Contour Extraction and Smoothing
-
-**Input:** JSON annotation with polygon vertices
-
-**Step 1: Polygon to Binary Mask**
-
-$$
-M(x,y) = \begin{cases}
-1 & \text{if } (x,y) \in \text{Interior}(\mathcal{C}) \\
-0 & \text{otherwise}
-\end{cases}
-$$
-
-**Step 2: Contour Smoothing via Moving Average**
-
-To mitigate annotation jitter while preserving boundary morphology:
-
-$$
-\tilde{P}_i = \frac{1}{2k+1} \sum_{j=-k}^{k} P_{(i+j) \mod N}
-$$
-
-where $k = 2$ (window half-width), resulting in a 5-point moving average.
-
-**Step 3: Arc-Length Parameterization**
-
-Compute cumulative arc length:
-
-$$
-s_i = \sum_{j=1}^{i} \|P_j - P_{j-1}\|_2, \quad s_0 = 0
-$$
-
-Total perimeter: $L = s_N$
-
-**Step 4: Uniform Resampling**
-
-Resample to $M = 360$ equidistant points (1° angular resolution):
-
-$$
-s^*_m = \frac{m \cdot L}{M}, \quad m = 0, 1, \ldots, M-1
-$$
-
-For each target arc length $s^*_m$, find index $j$ such that $s_j \leq s^*_m < s_{j+1}$, then interpolate:
-
-$$
-P^*_m = P_j + \frac{s^*_m - s_j}{s_{j+1} - s_j}(P_{j+1} - P_j)
-$$
-
-### 3.2 Normal Vector Computation
-
-**Finite Difference Tangent:**
-
-$$
-\vec{T}_i = \frac{P_{i+1} - P_{i-1}}{\|P_{i+1} - P_{i-1}\|_2}
-$$
-
-**Normal via 90° Rotation:**
-
-$$
-\vec{N}_i^{raw} = \begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix} \vec{T}_i = \begin{pmatrix} -T_{i,y} \\ T_{i,x} \end{pmatrix}
-$$
-
-**Outward Orientation Correction:**
-
-Let $\bar{P} = \frac{1}{N}\sum_i P_i$ be the centroid. Ensure normal points outward:
-
-$$
-\vec{N}_i = \begin{cases}
--\vec{N}_i^{raw} & \text{if } \vec{N}_i^{raw} \cdot (P_i - \bar{P}) < 0 \\
-\vec{N}_i^{raw} & \text{otherwise}
-\end{cases}
-$$
-
-### 3.3 Curvature Estimation
-
-Using the **Menger curvature** formula for three consecutive points:
-
-$$
-\kappa_i = \frac{2 \cdot \det\begin{pmatrix} P_{i+1} - P_i & P_i - P_{i-1} \end{pmatrix}}{\|P_{i+1} - P_i\| \cdot \|P_i - P_{i-1}\| \cdot \|P_{i+1} - P_{i-1}\|}
-$$
-
-Equivalently, using the 2D cross product:
-
-$$
-\kappa_i = \frac{2 \cdot [(P_i - P_{i-1}) \times (P_{i+1} - P_i)]}{\|P_i - P_{i-1}\| \cdot \|P_{i+1} - P_i\| \cdot (\|P_i - P_{i-1}\| + \|P_{i+1} - P_i\|)}
-$$
-
-**Sign Convention:**
-- $\kappa_i > 0$: Locally convex (bulging outward) — potential breach site
-- $\kappa_i < 0$: Locally concave (indenting inward)
-
----
-
-## 4. Algorithm 1: Serosal Integrity Index (SII)
-
-### 4.1 Motivation
-
-A intact serosa appears as a **high-gradient boundary** in ultrasound images due to acoustic impedance mismatch between tumor tissue and surrounding fat/peritoneum. Serosal breach causes gradient attenuation.
-
-### 4.2 Gradient Field Computation
-
-**Sobel Operators:**
-
-$$
-G_x = \begin{pmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{pmatrix} * I, \quad
-G_y = \begin{pmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{pmatrix} * I
-$$
-
-**Gradient Magnitude:**
-
-$$
-|\nabla I|(x,y) = \sqrt{G_x(x,y)^2 + G_y(x,y)^2}
-$$
-
-**Robust Normalization:**
-
-$$
-\hat{G}(x,y) = \frac{|\nabla I|(x,y)}{Q_{99}(|\nabla I|)}
-$$
-
-where $Q_{99}$ denotes the 99th percentile (robust to outliers).
-
-### 4.3 Normal-Direction Sampling
-
-For each contour point $P_i$, sample gradient values along the normal direction within tolerance $\tau$:
-
-$$
-\mathcal{S}_i = \left\{ \hat{G}(P_i + k \cdot \vec{N}_i) : k \in \{-\tau, \ldots, \tau\} \right\}
-$$
-
-**Boundary Strength:** Maximum gradient within the sampling band:
-
-$$
-B_i = \max_{k \in [-\tau, \tau]} \hat{G}(P_i + k \cdot \vec{N}_i)
-$$
-
-**Rationale:** The tolerance band $\tau = 8$ pixels (~0.8mm at 0.1mm/pixel) accounts for:
-1. Annotation imprecision
-2. Partial volume effects
-3. Boundary irregularities
-
-### 4.4 SII Computation
-
-**Definition:** The Serosal Integrity Index is the **10th percentile** of boundary strengths:
-
-$$
-\text{SII} = Q_{10}(\{B_i\}_{i=1}^{N})
-$$
-
-**Rationale:** Using the 10th percentile (rather than minimum or mean) provides:
-- Robustness to local artifacts
-- Sensitivity to systematic boundary weakness
-- Focus on the "weakest link" in the boundary chain
-
-### 4.5 Interpretation
-
-| SII Range | Interpretation | Likely T-Stage |
-|-----------|----------------|----------------|
-| $> 0.35$ | Strong, well-defined boundary | T2 |
-| $0.25 - 0.35$ | Moderate boundary definition | T3 |
-| $0.15 - 0.25$ | Weak boundary, possible breach | T3-T4 |
-| $\leq 0.15$ | Very weak/absent boundary | T4 |
-
-### 4.6 Weak Region Detection
-
-Identify contiguous weak boundary segments:
-
-$$
-W_i = \mathbb{1}[B_i < \theta_{weak}], \quad \theta_{weak} = 0.15
-$$
-
-Connected components of $\{i : W_i = 1\}$ with length $\geq 5$ points are flagged as **danger zones**.
-
----
-
-## 5. Algorithm 2: Boundary Correlation Index (BCI)
-
-### 5.1 Motivation
-
-Beyond gradient strength, serosal breach manifests as **tissue homogenization** across the boundary. An intact boundary separates distinct tissue types (tumor vs. fat); breach causes mixing.
-
-### 5.2 Dual-Track Sampling
-
-Construct **inner track** (tumor side) and **outer track** (peritoneal side):
-
-$$
-P_i^{in} = P_i - \delta \cdot \vec{N}_i, \quad P_i^{out} = P_i + \delta \cdot \vec{N}_i
-$$
-
-where $\delta = 5$ pixels (~0.5mm).
-
-**Windowed Intensity Sampling:**
-
-$$
-I_i^{in} = \frac{1}{|W|} \sum_{(dx,dy) \in W} I(P_i^{in} + (dx, dy))
-$$
-
-$$
-I_i^{out} = \frac{1}{|W|} \sum_{(dx,dy) \in W} I(P_i^{out} + (dx, dy))
-$$
-
-where $W = \{-1, 0, 1\}^2$ is a $3 \times 3$ window.
-
-### 5.3 Local Correlation Analysis
-
-For each point $i$, compute Pearson correlation in a sliding window of size $w = 11$:
-
-$$
-\rho_i = \frac{\sum_{j \in W_i} (I_j^{in} - \bar{I}^{in})(I_j^{out} - \bar{I}^{out})}{\sqrt{\sum_{j \in W_i} (I_j^{in} - \bar{I}^{in})^2} \cdot \sqrt{\sum_{j \in W_i} (I_j^{out} - \bar{I}^{out})^2}}
-$$
-
-where $W_i = \{(i + k) \mod N : k \in \{-5, \ldots, 5\}\}$.
-
-### 5.4 BCI Computation
-
-**Definition:**
-
-$$
-\text{BCI} = 1 - \text{clip}\left(\frac{1}{N}\sum_{i=1}^{N} \rho_i, 0, 1\right)
-$$
-
-**Interpretation:**
-- High correlation ($\rho \to 1$) → Similar tissues on both sides → Possible breach → Low BCI
-- Low/negative correlation ($\rho \to 0$ or $< 0$) → Distinct tissues → Intact boundary → High BCI
-
-### 5.5 Breach Region Detection
-
-$$
-R_i = \mathbb{1}[\rho_i > 0.5]
-$$
-
-Connected high-correlation regions indicate potential breach sites.
-
----
-
-## 6. Algorithm 3: Curvature Risk Index (CRI)
-
-### 6.1 Motivation
-
-Serosal breach often manifests morphologically as **sharp protrusions** with weak gradients — the tumor "punches through" the serosa creating a convex bulge without a clear boundary.
-
-### 6.2 Normalized Positive Curvature
-
-Focus on convex (outward-bulging) regions:
-
-$$
-\kappa_i^+ = \max(\kappa_i, 0)
-$$
-
-**Normalization:**
-
-$$
-\hat{\kappa}_i = \frac{\kappa_i^+}{Q_{95}(\{\kappa_j^+\}_{j=1}^{N})}
-$$
-
-### 6.3 Inverse Gradient (Weakness)
-
-$$
-G_i^{inv} = 1 - \text{clip}(B_i, 0, 1)
-$$
-
-### 6.4 Joint Risk Score
-
-**Multiplicative Model:**
-
-$$
-R_i = \hat{\kappa}_i \cdot G_i^{inv}
-$$
-
-**Rationale:** High risk requires BOTH:
-1. High curvature (morphological protrusion)
-2. Low gradient (absent boundary)
-
-Either alone is insufficient — high curvature with strong gradient is normal anatomy; low gradient in flat regions may be imaging artifact.
-
-### 6.5 Smoothed Risk
-
-Apply moving average to reduce noise:
-
-$$
-\tilde{R}_i = \frac{1}{5} \sum_{k=-2}^{2} R_{(i+k) \mod N}
-$$
-
-### 6.6 CRI Computation
-
-$$
-\text{CRI} = 1 - \frac{1}{N}\sum_{i=1}^{N} \tilde{R}_i
-$$
-
-**Interpretation:**
-- CRI $\to 1$: No high-risk protrusions
-- CRI $\to 0$: Multiple sharp protrusions with weak boundaries
-
----
-
-## 7. Morphological Features
-
-### 7.1 Size Metrics
-
-| Feature | Formula | Unit |
-|---------|---------|------|
-| Area | $A = \iint_{\text{Interior}(\mathcal{C})} dx\,dy$ | mm² |
-| Perimeter | $L = \oint_{\mathcal{C}} ds$ | mm |
-| Equivalent Diameter | $D_{eq} = 2\sqrt{A/\pi}$ | mm |
-
-### 7.2 Shape Metrics
-
-**Circularity (Isoperimetric Quotient):**
-
-$$
-C = \frac{4\pi A}{L^2} \in (0, 1]
-$$
-
-- $C = 1$: Perfect circle
-- $C \to 0$: Highly irregular
-
-**Aspect Ratio:**
-
-Fit minimum enclosing ellipse with semi-axes $a \geq b$:
-
-$$
-AR = \frac{a}{b} \geq 1
-$$
-
-**Irregularity Index:**
-
-$$
-\text{Irreg} = \frac{L}{L_{hull}}
-$$
-
-where $L_{hull}$ is the convex hull perimeter.
-- $\text{Irreg} = 1$: Convex shape
-- $\text{Irreg} > 1$: Non-convex, irregular boundary
-
-**Solidity:**
-
-$$
-\text{Sol} = \frac{A}{A_{hull}} \in (0, 1]
-$$
-
----
-
-## 8. Composite Scoring and T-Stage Prediction
-
-### 8.1 Weighted Composite Score
-
-$$
-S_{composite} = w_1 \cdot \text{SII} + w_2 \cdot \text{BCI} + w_3 \cdot \text{CRI}
-$$
-
-**Default Weights:** $w_1 = 0.5, w_2 = 0.3, w_3 = 0.2$
-
-**Rationale:**
-- SII (gradient strength) is the most direct indicator of boundary integrity
-- BCI (tissue correlation) provides complementary information
-- CRI (morphological risk) captures shape-based features
-
-### 8.2 Size-Stratified Decision Rules
-
-Tumor behavior varies with size; smaller tumors may have inherently lower gradients due to imaging limitations.
-
-**Small Tumors ($D_{eq} < 15$ mm):**
 ```
-IF Circularity > 0.7 AND Irregularity < 1.3:
-    IF SII > 0.2: T1-T2 (Medium confidence)
-    ELSE: T2-T3 (Low confidence)
+输入图像 + 标注
+      ↓
+  轮廓提取与平滑
+      ↓
+  法向量计算
+      ↓
+┌─────────────────────────────────────┐
+│         三路并行分析                 │
+├─────────┬─────────┬─────────────────┤
+│ 算法一   │ 算法二   │ 算法三          │
+│ 多尺度   │ 双轨     │ 曲率-梯度       │
+│ 梯度分析 │ 相关性   │ 联合检测        │
+└────┬────┴────┬────┴────────┬────────┘
+     ↓         ↓              ↓
+  SII 指标   BCI 指标      CRI 指标
+     └─────────┴──────────────┘
+                ↓
+         综合风险评分
+                ↓
+         T 分期预测
+```
+
+---
+
+## 2. 预处理
+
+### 2.1 轮廓提取
+
+从 LabelMe 标注文件加载多边形点集，使用 OpenCV 填充生成二值 mask，然后提取外轮廓。
+
+### 2.2 轮廓平滑
+
+使用 **Savitzky-Golay 滤波器**进行平滑，相比简单移动平均，能更好地保持边缘特征：
+
+```python
+from scipy.signal import savgol_filter
+
+smooth_x = savgol_filter(points[:, 0], window_length=11, polyorder=3, mode='wrap')
+smooth_y = savgol_filter(points[:, 1], window_length=11, polyorder=3, mode='wrap')
+```
+
+### 2.3 均匀重采样
+
+将轮廓重采样为 360 个点（对应 1° 分辨率），便于后续角度分析：
+
+```python
+def resample_contour(contour, num_points=360):
+    # 计算累积弧长
+    diffs = np.diff(contour, axis=0)
+    segment_lengths = np.sqrt((diffs ** 2).sum(axis=1))
+    cumulative = np.concatenate([[0], np.cumsum(segment_lengths)])
+    total_length = cumulative[-1]
+    
+    # 均匀采样
+    target_lengths = np.linspace(0, total_length, num_points, endpoint=False)
+    # ... 线性插值
+```
+
+### 2.4 法向量计算
+
+对于每个轮廓点，计算其**外法线方向**：
+
+```python
+def compute_normals(contour):
+    n = len(contour)
+    normals = np.zeros_like(contour)
+    centroid = np.mean(contour, axis=0)
+    
+    for i in range(n):
+        # 使用相邻点计算切向量
+        tangent = contour[(i+1) % n] - contour[(i-1) % n]
+        # 法向量垂直于切向量
+        normal = np.array([-tangent[1], tangent[0]])
+        normal = normal / np.linalg.norm(normal)
+        # 确保法向量指向外部
+        if np.dot(normal, centroid - contour[i]) > 0:
+            normal = -normal
+        normals[i] = normal
+    
+    return normals
+```
+
+---
+
+## 3. 算法一：多尺度法向梯度分析
+
+### 3.1 原理
+
+沿法线方向采样，检测边界处的梯度强度。边界清晰的区域梯度值高，边界模糊或断裂的区域梯度值低。
+
+### 3.2 多尺度梯度融合
+
+使用多个尺度的 Sobel 算子计算梯度，然后取最大响应：
+
+```python
+scales = [3, 5, 7]  # Sobel 核大小
+gradient_maps = []
+
+for ksize in scales:
+    gX = cv2.Sobel(image, cv2.CV_64F, 1, 0, ksize=ksize)
+    gY = cv2.Sobel(image, cv2.CV_64F, 0, 1, ksize=ksize)
+    grad_mag = cv2.magnitude(gX, gY)
+    gradient_maps.append(grad_mag)
+
+# 融合：取每个像素位置的最大响应
+gradient_fused = np.maximum.reduce(gradient_maps)
+```
+
+### 3.3 高斯加权采样
+
+沿法线方向采样时，使用高斯权重，中心位置权重高，边缘位置权重低：
+
+$$
+w_j = \frac{1}{\sqrt{2\pi}\sigma} \exp\left(-\frac{j^2}{2\sigma^2}\right)
+$$
+
+其中 $j \in [-T, T]$ 是偏移量，$T$ 是容差范围（默认 8 像素），$\sigma = T/2.5$。
+
+```python
+sigma = tolerance_pixels / 2.5
+offsets = np.arange(-tolerance_pixels, tolerance_pixels + 1)
+gaussian_weights = np.exp(-offsets**2 / (2 * sigma**2))
+gaussian_weights /= gaussian_weights.sum()
+```
+
+### 3.4 边界强度指标 (SII)
+
+**Serosal Integrity Index (SII)** = 边界梯度强度的第 10 百分位数
+
+$$
+\text{SII} = P_{10}(\{s_i\}_{i=1}^{N})
+$$
+
+其中 $s_i$ 是第 $i$ 个轮廓点的边界强度。
+
+**解释**：
+- SII > 0.35: 边界清晰，倾向早期
+- SII 0.2-0.35: 边界一般
+- SII < 0.2: 边界模糊，倾向晚期
+
+### 3.5 弱边界区域检测
+
+检测连续的低梯度区域（潜在突破点）：
+
+```python
+adaptive_threshold = max(0.15, mean_strength - 1.5 * std_strength)
+weak_mask = boundary_strengths < adaptive_threshold
+weak_regions = find_continuous_regions(weak_mask, min_length=5)
+```
+
+### 3.6 边界连续性指标
+
+$$
+\text{Continuity} = 1 - \frac{\sigma_s}{\mu_s + \epsilon}
+$$
+
+其中 $\mu_s$ 和 $\sigma_s$ 分别是边界强度的均值和标准差。
+
+---
+
+## 4. 算法二：双轨相关性分析
+
+### 4.1 原理
+
+在边界两侧建立"内轨"（肿瘤侧）和"外轨"（正常组织侧），分析两轨的相似性：
+
+- **正常边界**: 内外差异大（肿瘤组织 vs 正常组织）
+- **突破区域**: 内外相似（肿瘤已侵入正常组织）
+
+### 4.2 多轨采样
+
+使用多个偏移距离采样，然后取平均：
+
+```python
+track_offsets = [3, 5, 7]  # 像素
+
+for offset in track_offsets:
+    for point, normal in zip(contour, normals):
+        inner_pos = point - normal * offset  # 向内
+        outer_pos = point + normal * offset  # 向外
+        # 在窗口内采样平均值
+        inner_val = sample_with_window(image, inner_pos, window=3)
+        outer_val = sample_with_window(image, outer_pos, window=3)
+```
+
+### 4.3 局部相关性计算
+
+在滑动窗口内计算内外轨的 Pearson 相关系数：
+
+$$
+\rho_i = \frac{\sum_{j \in W_i}(I_j^{in} - \bar{I}^{in})(I_j^{out} - \bar{I}^{out})}{\sigma_{in} \cdot \sigma_{out}}
+$$
+
+### 4.4 边界相关性指标 (BCI)
+
+**Boundary Correlation Index (BCI)** = 内外相关性的反向映射
+
+$$
+\text{BCI} = \frac{1 - \bar{\rho}}{2}
+$$
+
+其中 $\bar{\rho} \in [-1, 1]$，所以 BCI $\in [0, 1]$。
+
+**解释**：
+- BCI > 0.6: 内外差异大，边界完整
+- BCI 0.5-0.6: 中等
+- BCI < 0.5: 内外相似，可能有突破
+
+### 4.5 突破区域检测
+
+高相关性区域（$\rho > 0.5$）被标记为潜在突破区域。
+
+---
+
+## 5. 算法三：曲率-梯度联合检测
+
+### 5.1 原理
+
+高曲率区域（尖角、凹陷）是肿瘤侵犯的高风险区域。如果这些区域同时梯度较弱，则风险更高。
+
+### 5.2 曲率计算
+
+使用**五点多项式拟合**计算曲率，比三点公式更稳定：
+
+```python
+def compute_curvature(contour):
+    n = len(contour)
+    curvatures = np.zeros(n)
+    
+    for i in range(n):
+        # 取五个点
+        indices = [(i + k) % n for k in [-2, -1, 0, 1, 2]]
+        pts = contour[indices]
+        
+        # 参数化拟合
+        t = np.array([0, 1, 2, 3, 4])
+        px = np.polyfit(t, pts[:, 0], 2)
+        py = np.polyfit(t, pts[:, 1], 2)
+        
+        # 曲率公式: κ = (x'y'' - y'x'') / (x'^2 + y'^2)^(3/2)
+        # 在 t=2 处计算
+        xp = 2*px[0]*2 + px[1]
+        yp = 2*py[0]*2 + py[1]
+        xpp = 2*px[0]
+        ypp = 2*py[0]
+        
+        denom = (xp**2 + yp**2)**1.5
+        if denom > 1e-6:
+            curvatures[i] = (xp*ypp - yp*xpp) / denom
+    
+    return curvatures
+```
+
+### 5.3 曲率归一化
+
+使用软归一化避免极端值影响：
+
+$$
+\kappa_{norm} = \text{clip}\left(\frac{\kappa - P_{50}(\kappa)}{P_{95}(\kappa) - P_{50}(\kappa)}, 0, 2\right)
+$$
+
+### 5.4 联合风险分数
+
+$$
+R_i = \kappa_{norm,i} \times (1 - s_i)^{1.5}
+$$
+
+其中 $s_i$ 是边界强度。指数 1.5 增强低梯度区域的影响。
+
+### 5.5 空间连续性约束
+
+使用形态学操作确保高风险区域的空间连续性：
+
+```python
+risk_binary = (risk_scores > P_80(risk_scores))
+risk_opened = binary_opening(risk_binary, kernel=5)
+risk_closed = binary_closing(risk_opened, kernel=5)
+
+constrained_risk = smoothed_risk * (0.5 + 0.5 * risk_closed)
+```
+
+### 5.6 曲率风险指标 (CRI)
+
+**Curvature Risk Index (CRI)** = 1 - 平均风险分数
+
+$$
+\text{CRI} = 1 - \bar{R}
+$$
+
+---
+
+## 6. 综合评分与分期预测
+
+### 6.1 入侵风险评分
+
+基于经验数据，我们计算一个综合的入侵风险评分：
+
+```python
+# 各因素贡献
+weak_score = num_weak_regions * 8        # 弱边界区域（最重要）
+breach_score = num_breach_regions * 4    # 突破区域
+sii_score = (1 - sii) * 20               # 边界强度
+continuity_score = (1 - continuity) * 15 # 连续性
+size_score = min(tumor_size / 3, 10)     # 肿瘤大小
+
+invasion_score = weak_score + breach_score + sii_score + continuity_score + size_score
+```
+
+### 6.2 分期决策逻辑
+
+```
+IF invasion_score >= 55 OR (weak_regions >= 5 AND SII < 0.2):
+    → T4 (High confidence)
+    
+ELIF invasion_score >= 45 OR (weak_regions >= 3 AND continuity < 0.4):
+    → T3-T4 or T4 (Medium confidence)
+    
+ELIF invasion_score >= 35:
+    → T3 (Medium confidence)
+    
+ELIF invasion_score >= 25:
+    → T2-T3 (Low-Medium confidence)
+    
+ELIF invasion_score >= 15:
+    → T1-T2 (Medium confidence)
+    
 ELSE:
-    T2-T3 (Low confidence)
+    → T1 (Medium confidence)
 ```
-
-**Medium Tumors ($15 \leq D_{eq} < 30$ mm):**
-```
-IF SII > 0.35: T2 (Medium confidence)
-ELIF SII > 0.25: T3 (Medium confidence)
-ELIF SII > 0.15: T3-T4 (Medium confidence)
-ELSE: T4 (High confidence)
-```
-
-**Large Tumors ($30 \leq D_{eq} < 50$ mm):**
-```
-IF SII > 0.30: T3 (Medium confidence)
-ELIF SII > 0.20: T3-T4 (Medium confidence)
-ELSE: T4 (High confidence)
-```
-
-**Very Large Tumors ($D_{eq} \geq 50$ mm):**
-```
-IF SII > 0.25: T3-T4 (Medium confidence)
-ELSE: T4 (High confidence)
-```
-
-### 8.3 Danger Zone Modifier
-
-$$
-N_{danger} = N_{weak} + N_{breach} + N_{highRisk}
-$$
-
-If $N_{danger} \geq 5$ and current prediction is not T4, upgrade by one level.
 
 ---
 
-## 9. Validation Considerations
+## 7. 可视化
 
-### 9.1 Ground Truth
+### 7.1 风险热图
 
-The gold standard for T-staging is **postoperative pathological examination** (pT stage).
+使用颜色编码显示边界风险：
 
-### 9.2 Performance Metrics
+- **绿色** (#00C853): 低风险，边界清晰
+- **黄色** (#FFEB3B): 中等风险
+- **橙色** (#FF9800): 较高风险
+- **红色** (#F44336): 高风险，可能突破
 
-- **Accuracy**: Overall correct classification rate
-- **Sensitivity/Specificity**: Per-stage detection rates
-- **Cohen's Kappa**: Agreement accounting for chance
-- **Weighted Kappa**: Penalizing distant misclassifications more heavily
+### 7.2 曲线图
 
-### 9.3 Known Limitations
+- **边界梯度曲线**: 显示 360° 的梯度强度分布
+- **双轨对比曲线**: 显示内外轨强度差异
+- **曲率-风险曲线**: 显示曲率和风险的关系
 
-1. **Annotation Dependency**: Algorithm assumes accurate tumor delineation
-2. **Imaging Quality**: Low-resolution or noisy images degrade gradient estimation
-3. **Pixel Spacing Assumption**: Default 0.1 mm/pixel may not match all devices
-4. **Early-Stage Tumors**: Small T1 tumors may lack sufficient contrast
-5. **Validation Gap**: Thresholds derived empirically, require prospective validation
+### 7.3 诊断报告
 
----
-
-## 10. Implementation Details
-
-### 10.1 Computational Complexity
-
-| Component | Time Complexity | Space Complexity |
-|-----------|-----------------|------------------|
-| Contour Smoothing | $O(N)$ | $O(N)$ |
-| Normal Computation | $O(N)$ | $O(N)$ |
-| Gradient Field | $O(HW)$ | $O(HW)$ |
-| SII Sampling | $O(N \cdot \tau)$ | $O(N)$ |
-| BCI Correlation | $O(N \cdot w)$ | $O(N)$ |
-| CRI Computation | $O(N)$ | $O(N)$ |
-
-**Total:** $O(HW + N \cdot \max(\tau, w))$ where typically $N = 360, \tau = 8, w = 11$.
-
-### 10.2 Parameter Sensitivity
-
-| Parameter | Default | Sensitivity | Notes |
-|-----------|---------|-------------|-------|
-| $\tau$ (tolerance) | 8 px | Medium | Larger values more robust but less precise |
-| $\delta$ (track offset) | 5 px | High | Must be < typical boundary width |
-| $w$ (window size) | 11 | Low | Odd values only; affects smoothness |
-| $\theta_{weak}$ | 0.15 | High | Critical threshold for breach detection |
+包含：
+- 预测分期和置信度
+- 三个核心指标 (SII, BCI, CRI)
+- 危险区域数量
+- 简要解释
 
 ---
 
-## 11. API Specification
+## 8. API 接口
 
-### 11.1 Request
+### 8.1 分析接口
 
-```http
-POST /api/analyze
+```
+POST /analyze
 Content-Type: application/json
 
 {
-  "patient_id": "string",
-  "image_name": "string (optional)"
+    "patient_id": "1444273",
+    "image_name": "Chemo_4MC_1444273 (1).jpg"  // 可选
 }
 ```
 
-### 11.2 Response Schema
+### 8.2 响应格式
 
 ```json
 {
-  "success": "boolean",
-  "patient_id": "string",
-  "predicted_stage": "T1-T2 | T2 | T2-T3 | T3 | T3-T4 | T4",
-  "confidence": "Low | Medium | High",
-  "metrics": {
-    "sii": "float [0,1]",
-    "bci": "float [0,1]",
-    "cri": "float [0,1]",
-    "composite_score": "float [0,1]"
-  },
-  "morphology": {
-    "diameter_mm": "float",
-    "area_mm2": "float",
-    "circularity": "float [0,1]",
-    "irregularity": "float [1,∞)"
-  },
-  "danger_zones": {
-    "weak_regions": "int",
-    "breach_regions": "int",
-    "high_risk_regions": "int",
-    "total": "int"
-  },
-  "explanation": "string (natural language)",
-  "visualization_base64": "string (PNG image)"
+    "success": true,
+    "patient_id": "1444273",
+    "predicted_stage": "T4",
+    "confidence": "High",
+    "sii": 0.093,
+    "bci": 0.533,
+    "cri": 0.928,
+    "composite_score": 0.45,
+    "morphology": {
+        "diameter_mm": 30.1,
+        "area_mm2": 709.6,
+        "circularity": 0.41,
+        "irregularity": 1.35
+    },
+    "algorithm_details": {
+        "num_weak_regions": 7,
+        "num_breach_regions": 6,
+        "num_high_risk_regions": 9,
+        "continuity": 0.214,
+        "mean_correlation": -0.067
+    },
+    "explanation": "High invasion risk (score: 72), 7 weak zones, SII: 0.09",
+    "total_danger_regions": 22,
+    "visualization_base64": "..."
 }
 ```
 
 ---
 
-## 12. Future Directions
+## 9. 局限性与改进方向
 
-1. **Deep Learning Integration**: Use CNN features to augment handcrafted metrics
-2. **Multi-Scale Analysis**: Analyze boundary at multiple resolutions
-3. **Uncertainty Quantification**: Provide confidence intervals, not point estimates
-4. **Longitudinal Tracking**: Monitor boundary changes over time
-5. **Multi-Modal Fusion**: Integrate CT/MRI findings
+### 9.1 当前局限性
 
----
+1. **数据集规模**: 测试样本有限，阈值可能需要针对不同数据集调整
+2. **T1/T2 区分困难**: 早期肿瘤边界本身可能不清晰（信号弱），导致误判
+3. **病理-影像差异**: 术后病理分期（pT）与术前影像学分期（cT）可能存在差异
+4. **标注质量依赖**: 算法依赖准确的肿瘤边界标注
 
-## References
+### 9.2 改进方向
 
-1. Sobel, I. & Feldman, G. (1968). A 3x3 isotropic gradient operator for image processing. *Stanford Artificial Intelligence Project*.
-2. Canny, J. (1986). A computational approach to edge detection. *IEEE TPAMI*, 8(6), 679-698.
-3. Menger, K. (1930). Untersuchungen über allgemeine Metrik. *Mathematische Annalen*, 103(1), 466-501.
-4. AJCC Cancer Staging Manual, 8th Edition (2017). *American Joint Committee on Cancer*.
-5. Japanese Gastric Cancer Association (2021). Japanese Classification of Gastric Carcinoma, 15th Edition.
+1. **深度学习融合**: 使用 CNN 提取高级特征，与手工特征融合
+2. **多视图分析**: 结合多个切面的信息
+3. **临床数据整合**: 结合肿瘤标志物、患者病史等信息
+4. **不确定性量化**: 提供概率分布而不是单一预测
 
 ---
 
-## Appendix A: Derivation of Menger Curvature
+## 10. 参考文献
 
-For three points $P_{i-1}, P_i, P_{i+1}$, the circumradius $R$ of the triangle they form satisfies:
-
-$$
-R = \frac{|P_{i+1} - P_i| \cdot |P_i - P_{i-1}| \cdot |P_{i+1} - P_{i-1}|}{4 \cdot \text{Area}(\triangle)}
-$$
-
-The signed area is:
-
-$$
-\text{Area} = \frac{1}{2} [(P_i - P_{i-1}) \times (P_{i+1} - P_i)]
-$$
-
-Curvature $\kappa = 1/R$, yielding the formula in Section 3.3.
+1. Sobel, I. (1990). An isotropic 3x3 image gradient operator. *Machine Vision for Three-Dimensional Scenes*.
+2. Savitzky, A., & Golay, M. J. (1964). Smoothing and differentiation of data by simplified least squares procedures. *Analytical Chemistry*.
+3. Menger, K. (1930). Untersuchungen über allgemeine Metrik. *Mathematische Annalen*.
 
 ---
 
-## Appendix B: Visualization Legend
+## 附录 A: 参数配置
 
-| Color | Meaning |
-|-------|---------|
-| Green | Strong boundary ($B_i > 0.3$) |
-| Yellow | Moderate boundary ($0.15 < B_i \leq 0.3$) |
-| Red | Weak boundary ($B_i \leq 0.15$) |
-| Blue (inner track) | Tumor-side intensity |
-| Orange (outer track) | Peritoneal-side intensity |
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| tolerance_pixels | 8 | 法向采样范围 |
+| track_offset | 5 | 双轨偏移距离 |
+| window_size | 11 | 局部相关性窗口 |
+| pixel_spacing | 0.1 | 像素间距 (mm) |
+| scales | [3, 5, 7] | 多尺度 Sobel 核 |
+| num_points | 360 | 轮廓采样点数 |
 
----
+## 附录 B: 指标参考范围
 
-*Document Version: 2.0*  
-*Last Updated: December 2024*  
-*Authors: Research Team, Fujian Union Hospital*
+| 指标 | 范围 | T1-T2 典型值 | T3 典型值 | T4 典型值 |
+|------|------|-------------|----------|----------|
+| SII | 0-1 | > 0.35 | 0.2-0.35 | < 0.2 |
+| BCI | 0-1 | > 0.6 | 0.5-0.6 | < 0.5 |
+| CRI | 0-1 | > 0.95 | 0.93-0.95 | < 0.93 |
+| Danger Zones | 0-30+ | < 8 | 8-15 | > 15 |
+
+**注意**: 以上为参考范围，实际阈值需根据具体数据集校准。
