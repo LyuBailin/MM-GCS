@@ -364,7 +364,7 @@ class ExplainableFeatureExtractorV4:
         mask: Optional[np.ndarray] = None
     ) -> np.ndarray:
         """
-        傅立叶分析可视化 - 科研论文风格 (2x3 布局，带序号)
+        傅立叶分析可视化 - 科研论文风格 (2x3 布局，白底，序号在标题位置)
         
         (a) 原始超声图像 + 轮廓
         (b) 傅立叶重建对比
@@ -373,39 +373,49 @@ class ExplainableFeatureExtractorV4:
         (e) 能量分布饼图
         (f) 傅立叶描述子衰减曲线
         """
+        # 白底配色
+        bg_color = '#ffffff'
+        text_color = '#1a1a1a'
+        grid_color = '#e0e0e0'
+        border_color = '#cccccc'
+        
         # 创建 2x3 布局
         fig, axes = plt.subplots(2, 3, figsize=(14, 9))
-        plt.style.use('dark_background')
-        fig.patch.set_facecolor('#0d1117')
+        fig.patch.set_facecolor(bg_color)
         
-        # 子图序号
-        labels = ['(a)', '(b)', '(c)', '(d)', '(e)', '(f)']
+        # 子图标题（包含序号）
+        titles = [
+            '(a) Ultrasound Image',
+            '(b) Fourier Reconstruction',
+            '(c) Frequency Spectrum',
+            '(d) Curvature Heatmap',
+            '(e) Energy Distribution',
+            '(f) Descriptor Decay'
+        ]
         
         # ===== (a) 原始超声图像 + 轮廓 =====
         ax1 = axes[0, 0]
-        ax1.set_facecolor('#0d1117')
+        ax1.set_facecolor('#f5f5f5')
         
         if image is not None:
             if len(image.shape) == 3:
                 ax1.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
             else:
                 ax1.imshow(image, cmap='gray')
-            ax1.plot(contour[:, 0], contour[:, 1], '#00d4aa', linewidth=2.5, alpha=0.95)
-            ax1.fill(contour[:, 0], contour[:, 1], alpha=0.12, color='#00d4aa')
+            ax1.plot(contour[:, 0], contour[:, 1], '#e63946', linewidth=2.5, alpha=0.95)
+            ax1.fill(contour[:, 0], contour[:, 1], alpha=0.15, color='#e63946')
         else:
-            ax1.plot(contour[:, 0], contour[:, 1], '#00d4aa', linewidth=2.5)
-            ax1.fill(contour[:, 0], contour[:, 1], alpha=0.2, color='#00d4aa')
+            ax1.plot(contour[:, 0], contour[:, 1], '#e63946', linewidth=2.5)
+            ax1.fill(contour[:, 0], contour[:, 1], alpha=0.2, color='#e63946')
             ax1.set_aspect('equal')
             ax1.invert_yaxis()
         
-        ax1.text(0.02, 0.98, labels[0], transform=ax1.transAxes, fontsize=14, 
-                fontweight='bold', color='white', va='top',
-                bbox=dict(boxstyle='round,pad=0.3', facecolor='#0d1117', edgecolor='#30363d', alpha=0.9))
+        ax1.set_title(titles[0], fontsize=12, fontweight='bold', color=text_color, pad=8)
         ax1.axis('off')
         
         # ===== (b) 傅立叶重建对比 =====
         ax2 = axes[0, 1]
-        ax2.set_facecolor('#0d1117')
+        ax2.set_facecolor('#f5f5f5')
         
         centroid = np.mean(contour, axis=0)
         centered = contour - centroid
@@ -414,7 +424,7 @@ class ExplainableFeatureExtractorV4:
         n = len(fft_coeffs)
         
         orders = [3, 8, 20, n]
-        colors_recon = ['#ff6b6b', '#ffd93d', '#00d4aa', '#58a6ff']
+        colors_recon = ['#e63946', '#f4a261', '#2a9d8f', '#264653']
         labels_recon = ['N=3', 'N=8', 'N=20', 'Original']
         
         for order, color, label in zip(orders, colors_recon, labels_recon):
@@ -424,60 +434,56 @@ class ExplainableFeatureExtractorV4:
                 coeffs_truncated[-order+1:] = fft_coeffs[-order+1:]
             recon = np.fft.ifft(coeffs_truncated)
             recon_points = np.column_stack([np.real(recon), np.imag(recon)]) + centroid
-            alpha = 0.6 if order < n else 1.0
-            lw = 1.8 if order < n else 2.5
+            alpha = 0.7 if order < n else 1.0
+            lw = 1.5 if order < n else 2.5
             ax2.plot(recon_points[:, 0], recon_points[:, 1], color=color, 
                     linewidth=lw, alpha=alpha, label=label)
         
         ax2.set_aspect('equal')
         ax2.invert_yaxis()
-        ax2.legend(loc='upper right', fontsize=9, framealpha=0.8, facecolor='#161b22', edgecolor='#30363d')
-        ax2.text(0.02, 0.98, labels[1], transform=ax2.transAxes, fontsize=14,
-                fontweight='bold', color='white', va='top',
-                bbox=dict(boxstyle='round,pad=0.3', facecolor='#0d1117', edgecolor='#30363d', alpha=0.9))
+        ax2.legend(loc='upper right', fontsize=9, framealpha=0.95, facecolor='white', edgecolor=border_color)
+        ax2.set_title(titles[1], fontsize=12, fontweight='bold', color=text_color, pad=8)
         ax2.axis('off')
         
         # ===== (c) 频谱图 + 累积能量 =====
         ax3 = axes[0, 2]
-        ax3.set_facecolor('#0d1117')
+        ax3.set_facecolor(bg_color)
         
         fd = fourier_result['fourier_descriptors']
         n_show = min(30, len(fd))
         freqs = np.arange(n_show)
         
-        # 频谱条形图 - 使用渐变色
-        colors_bar = plt.cm.viridis(np.linspace(0.3, 0.95, n_show))
-        ax3.bar(freqs, fd[:n_show], color=colors_bar, alpha=0.9, width=0.75, edgecolor='none')
+        # 频谱条形图
+        colors_bar = plt.cm.Blues(np.linspace(0.4, 0.9, n_show))
+        ax3.bar(freqs, fd[:n_show], color=colors_bar, alpha=0.9, width=0.75, edgecolor='white', linewidth=0.5)
         
         # 频段分隔
-        ax3.axvline(x=5, color='#00d4aa', linestyle='--', alpha=0.6, linewidth=1.5)
-        ax3.axvline(x=15, color='#ffd93d', linestyle='--', alpha=0.6, linewidth=1.5)
+        ax3.axvline(x=5, color='#2a9d8f', linestyle='--', alpha=0.7, linewidth=1.5)
+        ax3.axvline(x=15, color='#f4a261', linestyle='--', alpha=0.7, linewidth=1.5)
         
         # 累积能量曲线
         ax3_twin = ax3.twinx()
         cumsum = np.cumsum(np.array(fd[:n_show])**2)
         cumsum_norm = cumsum / (cumsum[-1] + 1e-10)
-        ax3_twin.plot(freqs, cumsum_norm, 'w-', linewidth=2.5, alpha=0.9)
-        ax3_twin.fill_between(freqs, 0, cumsum_norm, alpha=0.1, color='white')
-        ax3_twin.axhline(y=0.95, color='#ff6b6b', linestyle=':', alpha=0.8, linewidth=1.5)
-        ax3_twin.set_ylabel('Cumulative Energy', color='#8b949e', fontsize=10)
-        ax3_twin.tick_params(axis='y', colors='#8b949e', labelsize=9)
+        ax3_twin.plot(freqs, cumsum_norm, '-', color='#264653', linewidth=2.5, alpha=0.9)
+        ax3_twin.fill_between(freqs, 0, cumsum_norm, alpha=0.08, color='#264653')
+        ax3_twin.axhline(y=0.95, color='#e63946', linestyle=':', alpha=0.8, linewidth=1.5)
+        ax3_twin.set_ylabel('Cumulative Energy', color='#555555', fontsize=10)
+        ax3_twin.tick_params(axis='y', colors='#555555', labelsize=9)
         ax3_twin.set_ylim(0, 1.08)
-        ax3_twin.spines['right'].set_color('#30363d')
+        ax3_twin.spines['right'].set_color(border_color)
         
-        ax3.set_xlabel('Frequency Order (k)', color='#8b949e', fontsize=10)
-        ax3.set_ylabel('|F(k)|', color='#8b949e', fontsize=10)
-        ax3.tick_params(colors='#8b949e', labelsize=9)
-        ax3.spines['bottom'].set_color('#30363d')
-        ax3.spines['left'].set_color('#30363d')
+        ax3.set_xlabel('Frequency Order (k)', color='#555555', fontsize=10)
+        ax3.set_ylabel('|F(k)|', color='#555555', fontsize=10)
+        ax3.tick_params(colors='#555555', labelsize=9)
+        ax3.spines['bottom'].set_color(border_color)
+        ax3.spines['left'].set_color(border_color)
         ax3.spines['top'].set_visible(False)
-        ax3.text(0.02, 0.98, labels[2], transform=ax3.transAxes, fontsize=14,
-                fontweight='bold', color='white', va='top',
-                bbox=dict(boxstyle='round,pad=0.3', facecolor='#0d1117', edgecolor='#30363d', alpha=0.9))
+        ax3.set_title(titles[2], fontsize=12, fontweight='bold', color=text_color, pad=8)
         
         # ===== (d) 边界曲率热图 =====
         ax4 = axes[1, 0]
-        ax4.set_facecolor('#0d1117')
+        ax4.set_facecolor('#f5f5f5')
         
         curvatures = self.compute_curvature(contour)
         curvatures_abs = np.abs(curvatures)
@@ -487,7 +493,7 @@ class ExplainableFeatureExtractorV4:
         segments = np.concatenate([points[:-1], points[1:]], axis=1)
         
         from matplotlib.collections import LineCollection
-        cmap = plt.cm.plasma
+        cmap = plt.cm.RdYlBu_r  # 红黄蓝反转，更适合白底
         lc = LineCollection(segments, cmap=cmap, linewidths=4)
         lc.set_array(curv_norm[:-1])
         ax4.add_collection(lc)
@@ -495,7 +501,7 @@ class ExplainableFeatureExtractorV4:
         # 高曲率点
         high_curv_mask = curv_norm > 0.75
         ax4.scatter(contour[high_curv_mask, 0], contour[high_curv_mask, 1], 
-                   c='#ffd93d', s=30, marker='o', alpha=0.9, zorder=5, edgecolors='white', linewidths=0.5)
+                   c='#e63946', s=35, marker='o', alpha=0.9, zorder=5, edgecolors='white', linewidths=1)
         
         ax4.set_xlim(contour[:, 0].min() - 15, contour[:, 0].max() + 15)
         ax4.set_ylim(contour[:, 1].max() + 15, contour[:, 1].min() - 15)
@@ -504,18 +510,16 @@ class ExplainableFeatureExtractorV4:
         sm = plt.cm.ScalarMappable(cmap=cmap)
         sm.set_array(curv_norm)
         cbar = plt.colorbar(sm, ax=ax4, shrink=0.7, aspect=20, pad=0.02)
-        cbar.set_label('κ (curvature)', color='#8b949e', fontsize=9)
-        cbar.ax.tick_params(colors='#8b949e', labelsize=8)
-        cbar.outline.set_edgecolor('#30363d')
+        cbar.set_label('κ (curvature)', color='#555555', fontsize=9)
+        cbar.ax.tick_params(colors='#555555', labelsize=8)
+        cbar.outline.set_edgecolor(border_color)
         
-        ax4.text(0.02, 0.98, labels[3], transform=ax4.transAxes, fontsize=14,
-                fontweight='bold', color='white', va='top',
-                bbox=dict(boxstyle='round,pad=0.3', facecolor='#0d1117', edgecolor='#30363d', alpha=0.9))
+        ax4.set_title(titles[3], fontsize=12, fontweight='bold', color=text_color, pad=8)
         ax4.axis('off')
         
         # ===== (e) 能量分布饼图 =====
         ax5 = axes[1, 1]
-        ax5.set_facecolor('#0d1117')
+        ax5.set_facecolor(bg_color)
         
         energies = [
             fourier_result['low_freq_energy'],
@@ -523,76 +527,69 @@ class ExplainableFeatureExtractorV4:
             fourier_result['high_freq_energy']
         ]
         labels_pie = ['Low (k≤5)', 'Mid (6≤k≤15)', 'High (k>15)']
-        colors_pie = ['#238636', '#f0883e', '#da3633']
+        colors_pie = ['#2a9d8f', '#f4a261', '#e63946']
         explode = (0.02, 0.02, 0.06)
         
         wedges, texts, autotexts = ax5.pie(
             energies, labels=labels_pie, colors=colors_pie, explode=explode,
             autopct=lambda p: f'{p:.1f}%' if p > 0.3 else '',
             startangle=90, pctdistance=0.78,
-            textprops={'color': 'white', 'fontsize': 10},
-            wedgeprops={'linewidth': 2, 'edgecolor': '#0d1117'}
+            textprops={'color': text_color, 'fontsize': 10},
+            wedgeprops={'linewidth': 2, 'edgecolor': 'white'}
         )
         
         # 中心圆
-        centre_circle = plt.Circle((0, 0), 0.55, fc='#0d1117')
+        centre_circle = plt.Circle((0, 0), 0.55, fc='white')
         ax5.add_patch(centre_circle)
         
         # 中心指标
         smoothness = fourier_result['smoothness_index']
-        color_center = '#238636' if smoothness > 0.95 else '#f0883e' if smoothness > 0.85 else '#da3633'
+        color_center = '#2a9d8f' if smoothness > 0.95 else '#f4a261' if smoothness > 0.85 else '#e63946'
         ax5.text(0, 0.08, f"{smoothness:.3f}", ha='center', va='center', fontsize=18, 
                 fontweight='bold', color=color_center)
-        ax5.text(0, -0.12, 'Smoothness\nIndex', ha='center', va='center', fontsize=8, color='#8b949e')
+        ax5.text(0, -0.15, 'Smoothness\nIndex', ha='center', va='center', fontsize=9, color='#666666')
         
-        ax5.text(0.02, 0.98, labels[4], transform=ax5.transAxes, fontsize=14,
-                fontweight='bold', color='white', va='top',
-                bbox=dict(boxstyle='round,pad=0.3', facecolor='#0d1117', edgecolor='#30363d', alpha=0.9))
+        ax5.set_title(titles[4], fontsize=12, fontweight='bold', color=text_color, pad=8)
         
         # ===== (f) 傅立叶描述子衰减曲线 (对数尺度) =====
         ax6 = axes[1, 2]
-        ax6.set_facecolor('#0d1117')
+        ax6.set_facecolor(bg_color)
         
         fd_array = np.array(fd[:n_show])
         fd_log = np.log10(fd_array + 1e-10)
         
         # 绘制衰减曲线
-        ax6.plot(freqs, fd_log, 'o-', color='#58a6ff', linewidth=2, markersize=5, 
-                markerfacecolor='#58a6ff', markeredgecolor='white', markeredgewidth=0.5, alpha=0.9)
+        ax6.plot(freqs, fd_log, 'o-', color='#264653', linewidth=2, markersize=5, 
+                markerfacecolor='#264653', markeredgecolor='white', markeredgewidth=0.8, alpha=0.9)
         
         # 填充区域
-        ax6.fill_between(freqs, fd_log.min() - 0.5, fd_log, alpha=0.15, color='#58a6ff')
+        ax6.fill_between(freqs, fd_log.min() - 0.5, fd_log, alpha=0.1, color='#264653')
         
         # 添加拟合线（指数衰减）
         if len(freqs) > 5:
-            from numpy.polynomial import polynomial as P
-            # 线性拟合 log 数据
             valid_mask = fd_array > 1e-8
             if np.sum(valid_mask) > 3:
                 coeffs = np.polyfit(freqs[valid_mask][:15], fd_log[valid_mask][:15], 1)
                 fit_line = np.polyval(coeffs, freqs)
-                ax6.plot(freqs, fit_line, '--', color='#ff6b6b', linewidth=1.5, alpha=0.7, 
+                ax6.plot(freqs, fit_line, '--', color='#e63946', linewidth=1.8, alpha=0.8, 
                         label=f'Decay rate: {coeffs[0]:.3f}')
-                ax6.legend(loc='upper right', fontsize=9, framealpha=0.8, facecolor='#161b22', edgecolor='#30363d')
+                ax6.legend(loc='upper right', fontsize=9, framealpha=0.95, facecolor='white', edgecolor=border_color)
         
-        ax6.set_xlabel('Frequency Order (k)', color='#8b949e', fontsize=10)
-        ax6.set_ylabel('log₁₀|F(k)|', color='#8b949e', fontsize=10)
-        ax6.tick_params(colors='#8b949e', labelsize=9)
-        ax6.spines['bottom'].set_color('#30363d')
-        ax6.spines['left'].set_color('#30363d')
+        ax6.set_xlabel('Frequency Order (k)', color='#555555', fontsize=10)
+        ax6.set_ylabel('log₁₀|F(k)|', color='#555555', fontsize=10)
+        ax6.tick_params(colors='#555555', labelsize=9)
+        ax6.spines['bottom'].set_color(border_color)
+        ax6.spines['left'].set_color(border_color)
         ax6.spines['top'].set_visible(False)
         ax6.spines['right'].set_visible(False)
-        ax6.grid(True, alpha=0.2, color='#30363d')
-        
-        ax6.text(0.02, 0.98, labels[5], transform=ax6.transAxes, fontsize=14,
-                fontweight='bold', color='white', va='top',
-                bbox=dict(boxstyle='round,pad=0.3', facecolor='#0d1117', edgecolor='#30363d', alpha=0.9))
+        ax6.grid(True, alpha=0.4, color=grid_color, linestyle='-', linewidth=0.5)
+        ax6.set_title(titles[5], fontsize=12, fontweight='bold', color=text_color, pad=8)
         
         # 调整布局
-        plt.subplots_adjust(left=0.05, right=0.95, top=0.95, bottom=0.08, hspace=0.2, wspace=0.25)
+        plt.subplots_adjust(left=0.05, right=0.95, top=0.93, bottom=0.08, hspace=0.25, wspace=0.28)
         
         if save_path:
-            plt.savefig(save_path, dpi=200, facecolor='#0d1117', 
+            plt.savefig(save_path, dpi=200, facecolor=bg_color, 
                        bbox_inches='tight', pad_inches=0.2)
         
         # 转换为 numpy 数组
