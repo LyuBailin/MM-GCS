@@ -11,16 +11,17 @@ Explainable Analysis API Service V2
     python explainable_api.py
 """
 
+import base64
+import glob
+import json
 import os
 import sys
-import json
-import base64
-from pathlib import Path
-from typing import Optional
 from io import BytesIO
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-import numpy as np
 import cv2
+import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -28,14 +29,14 @@ from pydantic import BaseModel
 
 # 添加父目录到路径，以便导入 scripts 模块
 sys.path.insert(0, str(Path(__file__).parent.parent))
+import matplotlib
+
 from scripts.explainable_features_v4 import ExplainableFeatureExtractorV4
 
-import matplotlib
 matplotlib.use('Agg')
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
-import matplotlib.patches as mpatches
-
 
 app = FastAPI(
     title="Gastric Cancer Explainable AI API V2",
@@ -62,10 +63,67 @@ extractor = ExplainableFeatureExtractorV4(
     scales=[3, 5, 7]
 )
 
-# 数据目录
-BASE_DIR = Path(__file__).parent.parent / "Gastric_Cancer_Dataset"
-IMAGES_DIR = BASE_DIR / "images"
-ANNOTATIONS_DIR = BASE_DIR / "annotations"
+# 数据目录配置
+PROJECT_ROOT = Path(__file__).parent.parent
+DATASET_DIRS = [
+    PROJECT_ROOT / "Gastric_Cancer_Dataset_Cropped",          # 2025 (Default)
+    PROJECT_ROOT / "Gastric_Cancer_Dataset_2024_Cropped",     # 2024 Surgery
+    PROJECT_ROOT / "Gastric_Cancer_Dataset_2024_nac",         # 2024 NAC
+    PROJECT_ROOT / "Gastric_Cancer_Dataset_2019_nac",         # 2019 NAC
+    PROJECT_ROOT / "2019年直接手术/Cropped",                  # 2019 Surgery (if exists)
+]
+
+def find_image_path(image_name: str) -> Optional[Path]:
+    """在所有数据集中查找图片"""
+    for dataset_dir in DATASET_DIRS:
+        if not dataset_dir.exists():
+            continue
+        
+        # 尝试直接查找
+        img_path = dataset_dir / "images" / image_name
+        if img_path.exists():
+            return img_path
+            
+    return None
+
+def find_patient_images(patient_id: str) -> List[Path]:
+    """查找病人的所有图片"""
+    found_images = []
+    seen_names = set()
+    
+    pattern = f"*{patient_id}*.jpg"
+    
+    for dataset_dir in DATASET_DIRS:
+        if not dataset_dir.exists():
+            continue
+            
+        images_dir = dataset_dir / "images"
+        if not images_dir.exists():
+            continue
+            
+        for img_path in images_dir.glob(pattern):
+            if img_path.name not in seen_names:
+                found_images.append(img_path)
+                seen_names.add(img_path.name)
+                
+    return sorted(found_images)
+
+def find_annotation_path(image_path: Path) -> Optional[Path]:
+    """查找对应的标注文件"""
+    # 假设标注文件在同级目录下的 ../annotations/ 中
+    # 或者 image_path 是 .../images/xxx.jpg -> .../annotations/xxx.json
+    
+    # 方式1: 相对路径查找
+    try:
+        dataset_root = image_path.parent.parent
+        json_name = image_path.stem + ".json"
+        json_path = dataset_root / "annotations" / json_name
+        if json_path.exists():
+            return json_path
+    except:
+        pass
+        
+    return None
 
 
 class AnalysisRequest(BaseModel):
@@ -708,29 +766,65 @@ async def health_check():
 @app.get("/patients")
 async def list_patients():
     """获取可用患者列表"""
-    if not IMAGES_DIR.exists():
-        raise HTTPException(status_code=500, detail="Images directory not found")
-    
-    # 获取所有 jpg 文件
-    images = list(IMAGES_DIR.glob("*.jpg"))
-    
-    # 按患者 ID 分组
+    # 遍历所有数据集目录
     patients = {}
-    for img in images:
-        name = img.stem
-        parts = name.split('_')
-        if len(parts) >= 3:
-            patient_id = parts[2].split(' ')[0]
-            t_stage = parts[1][0] if parts[1][0].isdigit() else '?'
+    
+    for dataset_dir in DATASET_DIRS:
+        if not dataset_dir.exists():
+            continue
             
-            if patient_id not in patients:
-                patients[patient_id] = {
-                    'id': patient_id,
-                    't_stage': f'T{t_stage}',
-                    'type': parts[0],
-                    'images': []
-                }
-            patients[patient_id]['images'].append(name + '.jpg')
+        images_dir = dataset_dir / "images"
+        if not images_dir.exists():
+            continue
+            
+        # 获取所有 jpg 文件
+        images = list(images_dir.glob("*.jpg"))
+        
+        for img in images:
+            name = img.stem
+            parts = name.split('_')
+            # 兼容不同格式
+            # Format 1: Surgery_2024_1-1345052-4
+            # Format 2: Chemo_1MC_1427500
+            
+            if len(parts) >= 3:
+                # 简单解析逻辑，可能需要根据具体格式调整
+                # 尝试提取病人 ID
+                # 对于 2024: parts[2] 可能是 "1-1345052-4" 这种形式
+                # 对于 2025/Old: parts[2] 可能是 ID
+                
+                patient_id = "Unknown"
+                if "2024" in name:
+                    # e.g. Surgery_2024_1-1345052-4
+                    # ID: 1-1345052
+                    id_parts = parts[2].split('-')
+                    if len(id_parts) >= 2:
+                        patient_id = f"{id_parts[0]}-{id_parts[1]}"
+                        # 如果有第三部分，也可能是ID的一部分，视具体情况定
+                        if len(id_parts) > 2 and len(id_parts[-1]) > 2: # heuristic
+                             patient_id = parts[2]
+                    else:
+                        patient_id = parts[2]
+                else:
+                    # e.g. Chemo_1MC_1427500 (9)
+                    patient_id = parts[2].split(' ')[0]
+                
+                t_stage = '?'
+                if parts[1].startswith('T'):
+                    t_stage = parts[1]
+                elif parts[1][0].isdigit():
+                     t_stage = f'T{parts[1][0]}'
+                
+                unique_key = patient_id # 简化，假设ID唯一
+                
+                if unique_key not in patients:
+                    patients[unique_key] = {
+                        'id': unique_key,
+                        't_stage': t_stage,
+                        'type': parts[0],
+                        'images': []
+                    }
+                patients[unique_key]['images'].append(name + '.jpg')
     
     return list(patients.values())
 
@@ -747,37 +841,31 @@ async def analyze_patient(request: AnalysisRequest):
         分析结果，包括预测分期、各项指标和可视化图像
     """
     try:
+        image_path = None
+        
         # 查找图像文件
         if request.image_name:
-            image_path = IMAGES_DIR / request.image_name
-            json_name = request.image_name.replace('.jpg', '.json')
+            image_path = find_image_path(request.image_name)
         else:
-            pattern = f"*_{request.patient_id}*.jpg"
-            matches = list(IMAGES_DIR.glob(pattern))
-            if not matches:
-                return AnalysisResponse(
-                    success=False,
-                    patient_id=request.patient_id,
-                    error=f"No images found for patient {request.patient_id}"
-                )
-            image_path = matches[0]
-            json_name = image_path.stem + '.json'
-        
-        json_path = ANNOTATIONS_DIR / json_name
-        
-        # 检查文件存在
-        if not image_path.exists():
+            # 查找该病人的第一张图
+            matches = find_patient_images(request.patient_id)
+            if matches:
+                image_path = matches[0]
+                
+        if not image_path:
             return AnalysisResponse(
                 success=False,
                 patient_id=request.patient_id,
-                error=f"Image not found: {image_path.name}"
+                error=f"Image not found for patient {request.patient_id}"
             )
+            
+        json_path = find_annotation_path(image_path)
         
-        if not json_path.exists():
+        if not json_path or not json_path.exists():
             return AnalysisResponse(
                 success=False,
                 patient_id=request.patient_id,
-                error=f"Annotation not found: {json_path.name}"
+                error=f"Annotation not found for image: {image_path.name}"
             )
         
         # 使用 V4 提取器进行分析
@@ -836,8 +924,8 @@ async def analyze_patient(request: AnalysisRequest):
         try:
             fourier_viz_img = extractor.visualize_fourier_analysis(contour, fourier_result)
             # 转换为 base64
-            from io import BytesIO
             import base64 as b64
+            from io import BytesIO
             buf = BytesIO()
             plt.imsave(buf, fourier_viz_img, format='png')
             buf.seek(0)
@@ -855,16 +943,15 @@ async def analyze_patient(request: AnalysisRequest):
         comprehensive_summary = None
         
         if request.analyze_all:
-            pattern = f"*_{request.patient_id}*.jpg"
-            all_matches = list(IMAGES_DIR.glob(pattern))
+            all_matches = find_patient_images(request.patient_id)
             
             if len(all_matches) > 1:
                 all_images_results = []
                 
                 for img_path in all_matches:
-                    img_json_path = ANNOTATIONS_DIR / (img_path.stem + '.json')
+                    img_json_path = find_annotation_path(img_path)
                     
-                    if img_json_path.exists():
+                    if img_json_path and img_json_path.exists():
                         try:
                             img_results = extractor.analyze_image(
                                 str(img_path),
@@ -946,8 +1033,7 @@ async def analyze_comprehensive(request: ComprehensiveReportRequest):
         所有图片的分析结果和综合报告可视化
     """
     try:
-        pattern = f"*_{request.patient_id}*.jpg"
-        all_matches = list(IMAGES_DIR.glob(pattern))
+        all_matches = find_patient_images(request.patient_id)
         
         if not all_matches:
             return {
@@ -958,10 +1044,10 @@ async def analyze_comprehensive(request: ComprehensiveReportRequest):
         
         all_images_results = []
         
-        for img_path in sorted(all_matches):
-            img_json_path = ANNOTATIONS_DIR / (img_path.stem + '.json')
+        for img_path in sorted(all_matches, key=lambda p: p.name):
+            img_json_path = find_annotation_path(img_path)
             
-            if img_json_path.exists():
+            if img_json_path and img_json_path.exists():
                 try:
                     img_results = extractor.analyze_image(
                         str(img_path),
@@ -1066,6 +1152,8 @@ async def analyze_comprehensive(request: ComprehensiveReportRequest):
 if __name__ == "__main__":
     import uvicorn
     print("Starting Explainable AI API V2 server...")
-    print(f"Images directory: {IMAGES_DIR}")
-    print(f"Annotations directory: {ANNOTATIONS_DIR}")
+    print(f"Dataset directories configured: {len(DATASET_DIRS)}")
+    for d in DATASET_DIRS:
+        print(f" - {d}: {'Found' if d.exists() else 'Not Found'}")
+        
     uvicorn.run(app, host="0.0.0.0", port=8001)

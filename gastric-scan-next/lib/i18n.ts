@@ -4,7 +4,7 @@ export const dictionary = {
   en: {
     title: 'Gastric Cancer T-Staging AI',
     subtitle: 'Research Workstation',
-    hospital: 'FUJIAN XIEHE ULTRASOUND',
+    hospital: 'COLLABORATING HOSPITAL ULTRASOUND',
     dept: 'Dept.US',
     protocol: 'GC_Protocol',
     live: 'LIVE_SESSION',
@@ -104,7 +104,7 @@ export const dictionary = {
   zh: {
     title: '胃癌T分期智能辅助系统',
     subtitle: '科研工作站',
-    hospital: '福建协和医院超声科',
+    hospital: '合作医院超声科',
     dept: '超声科',
     protocol: '胃癌分期协议',
     live: '实时会诊',

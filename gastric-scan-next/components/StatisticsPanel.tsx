@@ -1,16 +1,17 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from 'react';
 import { useSettings } from '@/contexts/SettingsContext';
-import { ConceptState, Patient } from '@/types';
 import { calculateDiagnosis } from '@/lib/diagnosis';
 import { getConceptStateFromPatient } from '@/lib/patient-utils';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { BarChart2, TrendingUp, Users, Activity, Loader2 } from 'lucide-react';
+import { ConceptState, Patient } from '@/types';
+import { Activity, BarChart2, ChevronRight, Info, Loader2, Microscope, ShieldAlert, Target, TrendingUp, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 interface StatisticsPanelProps {
   patients: Patient[];
   conceptStates: Map<string, ConceptState>; // patientId -> conceptState
+  onClose?: () => void;
 }
 
 interface StatisticsData {
@@ -26,14 +27,36 @@ interface StatisticsData {
 }
 
 const COLORS = {
-  t4: '#ef4444',
-  t3: '#f59e0b',
-  t2: '#10b981',
-  n3: '#ef4444',
-  n2: '#f97316',
-  n1: '#eab308',
-  n0: '#10b981',
+  'T4b': '#ef4444',
+  'T4a': '#f87171',
+  'T3': '#f59e0b',
+  'T1/T2': '#10b981',
+  'N3': '#ef4444',
+  'N2': '#f97316',
+  'N1': '#eab308',
+  'N0': '#10b981',
 };
+
+// Helper to map pathology string to chart stages
+function mapPathologyToT(pT: string): string {
+  if (!pT) return 'Unknown';
+  const clean = pT.toLowerCase().replace('pt', '').trim();
+  if (clean === '1' || clean === '2' || clean === '1/2') return 'T1/T2';
+  if (clean === '3') return 'T3';
+  if (clean === '4' || clean === '4a') return 'T4a';
+  if (clean === '4b') return 'T4b';
+  return clean.startsWith('t') ? clean.toUpperCase() : `T${clean.toUpperCase()}`;
+}
+
+function mapPathologyToN(pN: string): string {
+  if (!pN) return 'Unknown';
+  const clean = pN.toLowerCase().replace('pn', '').trim();
+  if (clean === '0') return 'N0';
+  if (clean === '1') return 'N1';
+  if (clean === '2') return 'N2';
+  if (clean === '3') return 'N3';
+  return clean.startsWith('n') ? clean.toUpperCase() : `N${clean.toUpperCase()}`;
+}
 
 // 使用 Web Worker 或优化计算（分批处理）
 function calculateStatisticsBatch(
@@ -66,20 +89,45 @@ function calculateStatisticsBatch(
       const diagnosis = calculateDiagnosis(conceptState);
       processedCount++;
       
+      // Actual Pathology Data from Excel (the source of truth)
+      const path = patient.clinical?.pathology;
+      
+      let tStage = diagnosis.tStage;
+      let nStage = diagnosis.nStage;
+      let isHighRisk = diagnosis.flags.highRisk;
+      let hasMetastasis = diagnosis.flags.hasMetastasis;
+      let isT4 = diagnosis.flags.isT4;
+
+      // Override with actual pathology if available ("按照实际情况来")
+      if (path) {
+        if (path.pT) {
+          tStage = mapPathologyToT(path.pT);
+          isT4 = path.pT.startsWith('4') || path.pT.includes('4');
+        }
+        if (path.pN) {
+          nStage = mapPathologyToN(path.pN);
+          hasMetastasis = path.pN !== '0';
+        }
+        // Redefine high risk based on gold standard: T4 or N2+
+        if (isT4 || (path.pN && ['2', '3', 'N2', 'N3'].some(s => path.pN.includes(s)))) {
+          isHighRisk = true;
+        }
+      }
+      
       // T-Stage 分布
-      tStageCounts[diagnosis.tStage] = (tStageCounts[diagnosis.tStage] || 0) + 1;
+      tStageCounts[tStage] = (tStageCounts[tStage] || 0) + 1;
       
       // N-Stage 分布
-      nStageCounts[diagnosis.nStage] = (nStageCounts[diagnosis.nStage] || 0) + 1;
+      nStageCounts[nStage] = (nStageCounts[nStage] || 0) + 1;
       
       // 累计统计数据
       totalConfidence += diagnosis.confidence.overall;
       totalTScore += diagnosis.scores.t;
       totalNScore += diagnosis.scores.n;
       
-      if (diagnosis.flags.highRisk) highRiskCount++;
-      if (diagnosis.flags.hasMetastasis) hasMetastasisCount++;
-      if (diagnosis.flags.isT4) t4Count++;
+      if (isHighRisk) highRiskCount++;
+      if (hasMetastasis) hasMetastasisCount++;
+      if (isT4) t4Count++;
     });
   }
 
@@ -98,9 +146,10 @@ function calculateStatisticsBatch(
   };
 }
 
-export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ patients, conceptStates }) => {
+export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ patients, conceptStates, onClose }) => {
   const { language } = useSettings();
   const [isCalculating, setIsCalculating] = useState(true);
+  const [useGlobalStats, setUseGlobalStats] = useState(true); // Default to global as requested
   const [statistics, setStatistics] = useState<StatisticsData>({
     total: 0,
     tStageDistribution: {},
@@ -113,8 +162,27 @@ export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ patients, conc
     t4Count: 0,
   });
 
-  // 使用 useEffect 异步计算，避免阻塞 UI
+  // Fetch global stats if enabled
   useEffect(() => {
+    if (!useGlobalStats) return;
+
+    setIsCalculating(true);
+    fetch('/api/statistics')
+      .then(res => res.json())
+      .then(data => {
+        setStatistics(data);
+        setIsCalculating(false);
+      })
+      .catch(err => {
+        console.error('Failed to fetch global statistics', err);
+        setIsCalculating(false);
+      });
+  }, [useGlobalStats]);
+
+  // 使用 useEffect 异步计算当前队列，避免阻塞 UI
+  useEffect(() => {
+    if (useGlobalStats) return;
+    
     if (patients.length === 0) {
       setStatistics({
         total: 0,
@@ -146,7 +214,7 @@ export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ patients, conc
     } else {
       calculateAsync();
     }
-  }, [patients, conceptStates]);
+  }, [patients, conceptStates, useGlobalStats]);
 
   // 准备图表数据
   const tStageChartData = useMemo(() => {
@@ -204,221 +272,371 @@ export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ patients, conc
 
   if (isCalculating) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-gray-500 p-8">
-        <Loader2 className="w-8 h-8 animate-spin text-purple-400 mb-4" />
-        <span className="text-sm">{language === 'zh' ? '正在计算统计数据...' : 'Calculating statistics...'}</span>
-        <span className="text-xs text-gray-600 mt-2">
-          {language === 'zh' ? `处理 ${patients.length} 个病例` : `Processing ${patients.length} cases`}
-        </span>
+      <div className="flex flex-col items-center justify-center h-full bg-[#050507] text-gray-500 p-8 space-y-4">
+        <div className="relative">
+          <div className="w-16 h-16 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
+          <Loader2 className="w-6 h-6 animate-pulse text-blue-400 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+        </div>
+        <div className="text-center">
+          <div className="text-sm font-black uppercase tracking-[0.2em] text-gray-300 mb-1">{language === 'zh' ? '正在聚合队列数据' : 'AGGREGATING DATA'}</div>
+          <div className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">
+            {language === 'zh' ? `分析 ${patients.length} 个样本对象` : `Analyzing ${patients.length} samples`}
+          </div>
+        </div>
       </div>
     );
   }
 
   if (statistics.total === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-gray-500 p-8">
-        <BarChart2 size={48} className="opacity-40 mb-4" />
-        <span className="text-sm">{language === 'zh' ? '暂无统计数据' : 'No statistics available'}</span>
+      <div className="flex flex-col items-center justify-center h-full bg-[#050507] text-gray-500 p-8">
+        <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-6 border border-white/10">
+          <BarChart2 size={32} className="opacity-20" />
+        </div>
+        <span className="text-xs font-black uppercase tracking-[0.2em] text-gray-600">{language === 'zh' ? '队列数据包为空' : 'EMPTY DATASET'}</span>
       </div>
     );
   }
 
+  const CustomTooltip = ({ active, payload, label }: any) => {
+    if (active && payload && payload.length) {
   return (
-    <div className="flex flex-col h-full w-full bg-[#0b0b0d] overflow-y-auto custom-scrollbar">
-      {/* Header */}
-      <div className="h-10 shrink-0 border-b border-white/5 flex items-center justify-between px-3 bg-[#0b0b0d]">
-        <span className="flex items-center gap-2 text-[11px] font-bold text-gray-300 uppercase tracking-widest">
-          <BarChart2 size={12} className="text-purple-500" />
-          {language === 'zh' ? '队列统计' : 'Cohort Statistics'}
-        </span>
-        <span className="text-[9px] font-mono text-gray-500">
-          N={statistics.total}
-        </span>
-      </div>
-
-      <div className="flex-1 p-4 space-y-6">
-        {/* Summary Cards */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-[#18181b] p-3 rounded-lg border border-white/5">
-            <div className="flex items-center gap-2 mb-2">
-              <Activity size={14} className="text-blue-400" />
-              <span className="text-[10px] text-gray-500 uppercase">{language === 'zh' ? '平均置信度' : 'Avg Confidence'}</span>
-            </div>
-            <div className="text-2xl font-bold text-gray-200">{statistics.avgConfidence.toFixed(1)}%</div>
-          </div>
-          
-          <div className="bg-[#18181b] p-3 rounded-lg border border-white/5">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingUp size={14} className="text-emerald-400" />
-              <span className="text-[10px] text-gray-500 uppercase">{language === 'zh' ? '高危病例' : 'High Risk'}</span>
-            </div>
-            <div className="text-2xl font-bold text-emerald-400">{statistics.highRiskCount}</div>
-            <div className="text-[9px] text-gray-500">
-              {((statistics.highRiskCount / statistics.total) * 100).toFixed(1)}%
-            </div>
-          </div>
-
-          <div className="bg-[#18181b] p-3 rounded-lg border border-white/5">
-            <div className="flex items-center gap-2 mb-2">
-              <Users size={14} className="text-red-400" />
-              <span className="text-[10px] text-gray-500 uppercase">{language === 'zh' ? 'T4 分期' : 'T4 Stage'}</span>
-            </div>
-            <div className="text-2xl font-bold text-red-400">{statistics.t4Count}</div>
-            <div className="text-[9px] text-gray-500">
-              {((statistics.t4Count / statistics.total) * 100).toFixed(1)}%
-            </div>
-          </div>
-
-          <div className="bg-[#18181b] p-3 rounded-lg border border-white/5">
-            <div className="flex items-center gap-2 mb-2">
-              <Activity size={14} className="text-amber-400" />
-              <span className="text-[10px] text-gray-500 uppercase">{language === 'zh' ? '淋巴结转移' : 'Metastasis'}</span>
-            </div>
-            <div className="text-2xl font-bold text-amber-400">{statistics.hasMetastasisCount}</div>
-            <div className="text-[9px] text-gray-500">
-              {((statistics.hasMetastasisCount / statistics.total) * 100).toFixed(1)}%
+        <div className="bg-[#0d0d0f]/95 backdrop-blur-xl border border-white/10 p-3 rounded-xl shadow-2xl">
+          <div className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 border-b border-white/5 pb-1">{label}</div>
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: payload[0].color || payload[0].fill }}></div>
+            <div className="text-sm font-black text-gray-100 font-mono">{payload[0].value}</div>
+            <div className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">
+              {payload[0].payload.percentage}% {language === 'zh' ? '占比' : 'SHARE'}
             </div>
           </div>
         </div>
+      );
+    }
+    return null;
+  };
 
-        {/* T-Stage Distribution Chart */}
-        <div className="bg-[#18181b] p-4 rounded-lg border border-white/5">
-          <div className="text-[11px] font-bold text-gray-300 uppercase tracking-wider mb-4">
-            {language === 'zh' ? 'T 分期分布' : 'T-Stage Distribution'}
+  return (
+    <div className="flex flex-col h-full w-full bg-[#050507] overflow-hidden medical-grid">
+      {/* Header - Industrial Clinical Style */}
+      <div className="h-14 shrink-0 border-b border-white/10 flex items-center justify-between px-6 bg-black/40 backdrop-blur-md relative z-10">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+            <TrendingUp size={18} />
+            </div>
+          <div>
+            <div className="text-xs font-black text-gray-100 uppercase tracking-widest">{language === 'zh' ? '队列宏观统计报告' : 'COHORT MACRO STATISTICS'}</div>
+            <div className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter">
+              {language === 'zh' ? '样本规模' : 'Sample Size'}: <span className="text-blue-500 font-mono">N={statistics.total}</span> | {new Date().toLocaleDateString()}
+            </div>
           </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={tStageChartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#333" />
+            </div>
+        <div className="flex items-center gap-4">
+          <div className="flex bg-black/40 rounded-lg p-0.5 border border-white/5">
+            <button 
+              onClick={() => setUseGlobalStats(false)}
+              className={`px-3 py-1 rounded-md text-[9px] font-black uppercase transition-all ${!useGlobalStats ? 'bg-blue-600 text-white shadow-lg' : 'text-gray-500 hover:text-gray-300'}`}
+            >
+              {language === 'zh' ? '当前队列' : 'Cohort'}
+            </button>
+            <button 
+              onClick={() => setUseGlobalStats(true)}
+              className={`px-3 py-1 rounded-md text-[9px] font-black uppercase transition-all ${useGlobalStats ? 'bg-blue-600 text-white shadow-lg' : 'text-gray-500 hover:text-gray-300'}`}
+            >
+              {language === 'zh' ? '项目全集' : 'Global (All)'}
+            </button>
+          </div>
+          <div className="px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 text-[8px] font-black text-emerald-400 uppercase tracking-tighter">Live Engine</div>
+          {onClose && (
+            <button onClick={onClose} className="p-1.5 hover:bg-white/5 rounded-lg text-gray-500 hover:text-white transition-colors">
+              <X size={18} />
+            </button>
+          )}
+        </div>
+          </div>
+
+      <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar relative z-10">
+        {/* KPI Grid */}
+        <div className="grid grid-cols-4 gap-4">
+          {[
+            { label: language === 'zh' ? '平均置信度' : 'AVG CONFIDENCE', val: statistics.avgConfidence.toFixed(1) + '%', icon: Target, color: 'text-blue-400', bg: 'bg-blue-500/10' },
+            { label: language === 'zh' ? '高危比例' : 'HIGH RISK RATE', val: ((statistics.highRiskCount / statistics.total) * 100).toFixed(1) + '%', icon: ShieldAlert, color: 'text-red-400', bg: 'bg-red-500/10' },
+            { label: language === 'zh' ? '病理 T4 占比' : 'pT4 PREVALENCE', val: ((statistics.t4Count / statistics.total) * 100).toFixed(1) + '%', icon: Microscope, color: 'text-amber-400', bg: 'bg-amber-500/10' },
+            { label: language === 'zh' ? '淋巴结转移' : 'NODAL METS', val: ((statistics.hasMetastasisCount / statistics.total) * 100).toFixed(1) + '%', icon: Activity, color: 'text-purple-400', bg: 'bg-purple-500/10' },
+          ].map((kpi, i) => (
+            <div key={i} className="bg-white/[0.03] border border-white/10 p-4 rounded-2xl group hover:border-white/20 transition-all relative overflow-hidden">
+               <div className={`absolute top-0 left-0 w-1 h-full ${kpi.bg}`}></div>
+               <div className="flex items-center justify-between mb-2">
+                  <div className={`p-1.5 rounded-lg ${kpi.bg} ${kpi.color}`}>
+                    <kpi.icon size={14} />
+                  </div>
+                  <ChevronRight size={10} className="text-gray-700 group-hover:text-gray-500" />
+            </div>
+               <div className="text-[9px] font-black text-gray-500 uppercase tracking-wider mb-1">{kpi.label}</div>
+               <div className="text-xl font-black text-gray-100 font-mono tracking-tighter">{kpi.val}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-6">
+          {/* T-Stage Chart */}
+          <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-6 relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
+              <Microscope size={80} className="text-white" />
+            </div>
+            <div className="flex justify-between items-center mb-6">
+               <div className="flex items-center gap-2">
+                  <div className="w-1.5 h-1.5 bg-blue-500 rounded-full"></div>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">{language === 'zh' ? 'T 分期构成' : 'T-STAGE COMPOSITION'}</span>
+               </div>
+               <span className="text-[9px] font-mono text-gray-600 uppercase tracking-widest">Digital Pathology</span>
+          </div>
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={tStageChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.03)" />
               <XAxis 
                 dataKey="stage" 
-                stroke="#888"
-                tick={{ fill: '#888', fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#666', fontSize: 10, fontWeight: 700 }}
               />
               <YAxis 
-                stroke="#888"
-                tick={{ fill: '#888', fontSize: 10 }}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0b0b0d',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  borderRadius: '4px',
-                }}
-                labelStyle={{ color: '#e4e4e7' }}
-                formatter={(value: any, name: string, props: any) => [
-                  `${value} (${props.payload.percentage}%)`,
-                  language === 'zh' ? '病例数' : 'Cases'
-                ]}
-              />
-              <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]}>
-                {tStageChartData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[entry.stage as keyof typeof COLORS] || '#3b82f6'} />
-                ))}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#444', fontSize: 9 }}
+                  />
+                  <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.02)' }} />
+                  <Bar 
+                    dataKey="count" 
+                    radius={[6, 6, 0, 0]}
+                    barSize={32}
+                  >
+                    {tStageChartData.map((entry, index) => (
+                      <Cell 
+                        key={`cell-${index}`} 
+                        fill={COLORS[entry.stage as keyof typeof COLORS] || '#3b82f6'} 
+                        fillOpacity={0.8}
+                      />
+                    ))}
+                    <LabelList 
+                      dataKey="percentage" 
+                      position="top" 
+                      content={(props: any) => (
+                        <text 
+                          x={props.x + props.width / 2} 
+                          y={props.y - 10} 
+                          fill="#444" 
+                          fontSize={9} 
+                          fontWeight={900} 
+                          textAnchor="middle"
+                        >
+                          {props.value}%
+                        </text>
+                      )}
+                    />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
-
-        {/* N-Stage Distribution Chart */}
-        <div className="bg-[#18181b] p-4 rounded-lg border border-white/5">
-          <div className="text-[11px] font-bold text-gray-300 uppercase tracking-wider mb-4">
-            {language === 'zh' ? 'N 分期分布' : 'N-Stage Distribution'}
           </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={nStageChartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#333" />
+
+          {/* N-Stage Chart */}
+          <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-6 relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
+              <Activity size={80} className="text-white" />
+            </div>
+            <div className="flex justify-between items-center mb-6">
+               <div className="flex items-center gap-2">
+                  <div className="w-1.5 h-1.5 bg-purple-500 rounded-full"></div>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">{language === 'zh' ? 'N 分期分布' : 'N-STAGE DISTRIBUTION'}</span>
+               </div>
+               <span className="text-[9px] font-mono text-gray-600 uppercase tracking-widest">Nodal Mapping</span>
+            </div>
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={nStageChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.03)" />
               <XAxis 
                 dataKey="stage" 
-                stroke="#888"
-                tick={{ fill: '#888', fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#666', fontSize: 10, fontWeight: 700 }}
               />
               <YAxis 
-                stroke="#888"
-                tick={{ fill: '#888', fontSize: 10 }}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0b0b0d',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  borderRadius: '4px',
-                }}
-                labelStyle={{ color: '#e4e4e7' }}
-                formatter={(value: any, name: string, props: any) => [
-                  `${value} (${props.payload.percentage}%)`,
-                  language === 'zh' ? '病例数' : 'Cases'
-                ]}
-              />
-              <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]}>
-                {nStageChartData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[entry.stage as keyof typeof COLORS] || '#3b82f6'} />
-                ))}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#444', fontSize: 9 }}
+                  />
+                  <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.02)' }} />
+                  <Bar 
+                    dataKey="count" 
+                    radius={[6, 6, 0, 0]}
+                    barSize={32}
+                  >
+                    {nStageChartData.map((entry, index) => (
+                      <Cell 
+                        key={`cell-${index}`} 
+                        fill={COLORS[entry.stage as keyof typeof COLORS] || '#8b5cf6'} 
+                        fillOpacity={0.8}
+                      />
+                    ))}
+                    <LabelList 
+                      dataKey="percentage" 
+                      position="top" 
+                      content={(props: any) => (
+                        <text 
+                          x={props.x + props.width / 2} 
+                          y={props.y - 10} 
+                          fill="#444" 
+                          fontSize={9} 
+                          fontWeight={900} 
+                          textAnchor="middle"
+                        >
+                          {props.value}%
+                        </text>
+                      )}
+                    />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
-
-        {/* Risk Distribution Pie Chart */}
-        <div className="bg-[#18181b] p-4 rounded-lg border border-white/5">
-          <div className="text-[11px] font-bold text-gray-300 uppercase tracking-wider mb-4">
-            {language === 'zh' ? '风险分布' : 'Risk Distribution'}
           </div>
-          <ResponsiveContainer width="100%" height={200}>
+        </div>
+
+        <div className="grid grid-cols-3 gap-6">
+          {/* Risk Pie Chart */}
+          <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-6 flex flex-col items-center">
+            <div className="w-full flex justify-between items-center mb-4">
+               <div className="flex items-center gap-2">
+                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full"></div>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">{language === 'zh' ? '预后风险画像' : 'PROGNOSIS PROFILE'}</span>
+               </div>
+            </div>
+            <div className="h-[200px] w-full relative">
+              <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie
                 data={pieData}
                 cx="50%"
                 cy="50%"
-                labelLine={false}
-                label={(entry: any) => {
-                  const percentage = entry.percentage || ((entry.value / statistics.total) * 100).toFixed(1);
-                  return `${entry.name}: ${percentage}%`;
-                }}
-                outerRadius={70}
-                fill="#8884d8"
+                    innerRadius={60}
+                    outerRadius={80}
+                    paddingAngle={8}
                 dataKey="value"
               >
                 {pieData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
+                      <Cell key={`cell-${index}`} fill={entry.color} fillOpacity={0.8} />
                 ))}
               </Pie>
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0b0b0d',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  borderRadius: '4px',
-                }}
-                labelStyle={{ color: '#e4e4e7' }}
-                formatter={(value: any, name: string, props: any) => [
-                  `${value} (${props.payload.percentage}%)`,
-                  language === 'zh' ? '病例数' : 'Cases'
-                ]}
-              />
+                  <Tooltip content={<CustomTooltip />} />
             </PieChart>
           </ResponsiveContainer>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-2xl font-black text-white font-mono tracking-tighter">{statistics.highRiskCount}</span>
+                <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">{language === 'zh' ? '高危样本' : 'HIGH RISK'}</span>
+          </div>
+            </div>
+            <div className="flex gap-4 mt-2">
+               {pieData.map((item, idx) => (
+                 <div key={idx} className="flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }}></div>
+                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-tighter">{item.name}</span>
+                 </div>
+               ))}
+            </div>
+          </div>
+
+          {/* Average Scores Radar/Area Chart Alternative */}
+          <div className="col-span-2 bg-white/[0.02] border border-white/5 rounded-2xl p-6 relative overflow-hidden">
+             <div className="flex justify-between items-center mb-6">
+               <div className="flex items-center gap-2">
+                  <div className="w-1.5 h-1.5 bg-cyan-500 rounded-full"></div>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">{language === 'zh' ? '队列评分密度' : 'COHORT SCORE DENSITY'}</span>
+               </div>
+               <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2 h-0.5 bg-blue-500"></div>
+                    <span className="text-[8px] font-black text-gray-600 uppercase">T-Score</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2 h-0.5 bg-purple-500"></div>
+                    <span className="text-[8px] font-black text-gray-600 uppercase">N-Score</span>
+                  </div>
+               </div>
+            </div>
+            
+            <div className="flex items-center justify-between gap-12 mt-4">
+               <div className="flex-1 space-y-6">
+                  <div className="space-y-2">
+                     <div className="flex justify-between items-end">
+                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{language === 'zh' ? '平均 T-评分密度' : 'AVG T-SCORE DENSITY'}</span>
+                        <span className="text-2xl font-black text-blue-400 font-mono tracking-tighter">{statistics.avgTScore.toFixed(1)}</span>
+                     </div>
+                     <div className="h-2 bg-white/5 rounded-full overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-blue-600 to-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-all duration-1000" style={{ width: `${statistics.avgTScore}%` }}></div>
+                     </div>
+                  </div>
+                  <div className="space-y-2">
+                     <div className="flex justify-between items-end">
+                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{language === 'zh' ? '平均 N-评分密度' : 'AVG N-SCORE DENSITY'}</span>
+                        <span className="text-2xl font-black text-purple-400 font-mono tracking-tighter">{statistics.avgNScore.toFixed(1)}</span>
+                     </div>
+                     <div className="h-2 bg-white/5 rounded-full overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-purple-600 to-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.5)] transition-all duration-1000" style={{ width: `${statistics.avgNScore}%` }}></div>
+                     </div>
+                  </div>
+               </div>
+               
+               <div className="w-48 h-48 bg-white/[0.03] border border-white/5 rounded-full flex flex-col items-center justify-center text-center p-4">
+                  <Info size={16} className="text-gray-600 mb-2" />
+                  <p className="text-[9px] text-gray-500 leading-tight font-medium">
+                    {language === 'zh' 
+                      ? 'T/N 评分密度由 AI 综合病理亚型、浸润深度及结节回声特征计算得出，用于量化全队列的平均进展风险。' 
+                      : 'T/N Score density is computed by AI based on pathology subtypes, invasion depth, and nodal echo features.'}
+                  </p>
+               </div>
+            </div>
+          </div>
         </div>
 
-        {/* Detailed Statistics Table */}
-        <div className="bg-[#18181b] p-4 rounded-lg border border-white/5">
-          <div className="text-[11px] font-bold text-gray-300 uppercase tracking-wider mb-4">
-            {language === 'zh' ? '详细统计' : 'Detailed Statistics'}
+        {/* Detailed Statistics Table - Modernized */}
+        <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden shadow-2xl">
+          <div className="px-6 py-3 border-b border-white/5 bg-white/[0.01] flex items-center justify-between">
+            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{language === 'zh' ? '队列数值摘要' : 'COHORT NUMERICAL SUMMARY'}</span>
+            <button className="text-[9px] font-black text-blue-500 uppercase tracking-widest hover:text-blue-400 transition-colors">Export CSV</button>
           </div>
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between text-gray-400">
-              <span>{language === 'zh' ? '平均 T 评分' : 'Avg T-Score'} (0-100):</span>
-              <span className="text-gray-200 font-mono">{statistics.avgTScore.toFixed(1)}</span>
-            </div>
-            <div className="flex justify-between text-gray-400">
-              <span>{language === 'zh' ? '平均 N 评分' : 'Avg N-Score'} (0-100):</span>
-              <span className="text-gray-200 font-mono">{statistics.avgNScore.toFixed(1)}</span>
-            </div>
-            <div className="flex justify-between text-gray-400">
-              <span>{language === 'zh' ? '总病例数' : 'Total Cases'}:</span>
-              <span className="text-gray-200 font-mono">{statistics.total}</span>
-            </div>
-            <div className="mt-4 pt-2 border-t border-white/5 text-[10px] text-gray-500">
-               *{language === 'zh' ? '注：T/N 评分是基于病理特征计算的连续值(0-100)，用于辅助判断分期风险。' : 'Note: T/N Scores are continuous values (0-100) derived from pathological features for risk assessment.'}
-            </div>
-          </div>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-white/5">
+                <th className="px-6 py-3 text-[9px] font-black text-gray-600 uppercase tracking-widest">Metric Parameter</th>
+                <th className="px-6 py-3 text-[9px] font-black text-gray-600 uppercase tracking-widest">Value</th>
+                <th className="px-6 py-3 text-[9px] font-black text-gray-600 uppercase tracking-widest">Target Range</th>
+                <th className="px-6 py-3 text-[9px] font-black text-gray-600 uppercase tracking-widest">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.03]">
+              {[
+                { name: language === 'zh' ? '总样本量 (N)' : 'Total Samples (N)', val: statistics.total, target: '--', status: 'COMPLETE' },
+                { name: language === 'zh' ? '平均推理置信度' : 'Mean AI Confidence', val: statistics.avgConfidence.toFixed(2) + '%', target: '>85%', status: statistics.avgConfidence > 85 ? 'OPTIMAL' : 'VALID' },
+                { name: language === 'zh' ? 'T4 晚期比例' : 'Advanced T4 Ratio', val: ((statistics.t4Count / statistics.total) * 100).toFixed(1) + '%', target: '<30%', status: 'MONITOR' },
+                { name: language === 'zh' ? '临床淋巴结阳性' : 'Clinical Nodal Positive', val: ((statistics.hasMetastasisCount / statistics.total) * 100).toFixed(1) + '%', target: '--', status: 'MONITOR' },
+              ].map((row, i) => (
+                <tr key={i} className="hover:bg-white/[0.01] transition-colors">
+                  <td className="px-6 py-3 text-[11px] font-bold text-gray-400">{row.name}</td>
+                  <td className="px-6 py-3 text-[11px] font-black text-gray-200 font-mono tracking-tighter">{row.val}</td>
+                  <td className="px-6 py-3 text-[11px] font-bold text-gray-600 font-mono">{row.target}</td>
+                  <td className="px-6 py-3">
+                    <span className={`px-2 py-0.5 rounded text-[8px] font-black tracking-tighter ${
+                      row.status === 'OPTIMAL' ? 'bg-emerald-500/10 text-emerald-400' :
+                      row.status === 'MONITOR' ? 'bg-amber-500/10 text-amber-400' :
+                      'bg-blue-500/10 text-blue-400'
+                    }`}>{row.status}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

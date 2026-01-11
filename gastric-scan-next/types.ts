@@ -77,8 +77,9 @@ export interface ClinicalData {
 export interface VideoInfo {
   url: string;
   filename: string;
-  treatment: 'direct_surgery' | 'neoadjuvant';
+  treatment: 'direct_surgery' | 'neoadjuvant' | 'clinical_inference';
   water_filled: boolean;
+  is_segmented?: boolean;
 }
 
 export interface Patient {

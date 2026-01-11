@@ -1,24 +1,31 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from 'react';
-import { Header } from '@/components/Header';
-import { PatientList } from '@/components/PatientList';
-import { UltrasoundViewer } from '@/components/UltrasoundViewer';
+import { ComparePatients } from '@/components/ComparePatients';
 import { ConceptReasoning } from '@/components/ConceptReasoning';
 import { DiagnosisPanel } from '@/components/DiagnosisPanel';
+import { DifferenceAlert } from '@/components/DifferenceAlert';
+import { ExplainableAnalysis } from '@/components/ExplainableAnalysis';
+import { Header } from '@/components/Header';
+import { PatientList } from '@/components/PatientList';
 import { StatisticsPanel } from '@/components/StatisticsPanel';
-import { ConceptState, DEFAULT_STATE, Patient } from '@/types';
+import { UltrasoundViewer } from '@/components/UltrasoundViewer';
 import { useSettings } from '@/contexts/SettingsContext';
-import { ChevronLeft, ChevronRight, Users, BarChart2, X } from 'lucide-react';
 import { getConceptStateFromPatient } from '@/lib/patient-utils';
+import { ConceptState, DEFAULT_STATE, Patient } from '@/types';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useCallback, useMemo, useState } from 'react';
 
 export default function Home() {
   const { dataset, cohortYear, language } = useSettings();
   const [conceptState, setConceptState] = useState<ConceptState>(DEFAULT_STATE);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(300);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isReportExpanded, setIsReportExpanded] = useState(false);
   const [showStatistics, setShowStatistics] = useState(false);
+  const [showDifferenceAlert, setShowDifferenceAlert] = useState(false);
+  const [showExplainableAnalysis, setShowExplainableAnalysis] = useState(false);
+  const [compareList, setCompareList] = useState<Patient[]>([]);
   const [allPatients, setAllPatients] = useState<Patient[]>([]);
   const [patientConceptStates, setPatientConceptStates] = useState<Map<string, ConceptState>>(new Map());
 
@@ -79,30 +86,68 @@ export default function Home() {
         
         {/* Left: Patient List (Collapsible) */}
         <div 
-            className={`shrink-0 border-r border-white/10 bg-[#0b0b0d] flex flex-col min-h-0 z-40 transition-all duration-300 ease-in-out ${
-                isSidebarOpen ? 'w-72 translate-x-0' : 'w-0 -translate-x-full opacity-0 border-none'
+            className={`shrink-0 border-r border-white/5 bg-[#08080a] flex flex-col min-h-0 z-40 transition-all duration-300 ease-in-out relative ${
+                isSidebarOpen ? 'translate-x-0' : '-translate-x-full opacity-0 border-none'
             }`}
+            style={{ width: isSidebarOpen ? `${sidebarWidth}px` : '0px' }}
         >
-          <div className="w-72 h-full">
-          <PatientList 
-            key={`${dataset}-${cohortYear}`} 
-            onSelect={setSelectedPatient} 
-            selectedId={selectedPatient?.id || null}
-            onPatientsLoaded={setAllPatients}
-          />
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <PatientList 
+              key={`${dataset}-${cohortYear}`} 
+              onSelect={setSelectedPatient} 
+              onCompare={setCompareList}
+              selectedId={selectedPatient?.id || null}
+              onPatientsLoaded={setAllPatients}
+            />
           </div>
+
+          {/* Sidebar Footer: Status & Issues */}
+          <div className="shrink-0 p-3 border-t border-white/5 bg-black/40 flex items-center justify-between">
+            <button 
+              onClick={() => setShowDifferenceAlert(true)}
+              className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 rounded-full transition-all group"
+            >
+              <div className="w-5 h-5 rounded-full bg-amber-500 flex items-center justify-center text-[10px] font-black text-white shadow-[0_0_10px_rgba(245,158,11,0.5)] group-hover:scale-110 transition-transform">N</div>
+              <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest">{language === 'zh' ? '1条 差异预警' : '1 Issue Found'}</span>
+            </button>
+            <div className="flex items-center gap-3">
+               <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+               <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">PACS: {language === 'zh' ? '已连接' : 'ONLINE'}</span>
+            </div>
+          </div>
+          
+          {/* Resize Handle */}
+          {isSidebarOpen && (
+            <div 
+              className="absolute right-0 top-0 w-1 h-full cursor-col-resize hover:bg-blue-500/30 transition-colors z-50"
+              onMouseDown={(e) => {
+                const startX = e.clientX;
+                const startWidth = sidebarWidth;
+                const onMouseMove = (e: MouseEvent) => {
+                  const newWidth = Math.min(Math.max(240, startWidth + (e.clientX - startX)), 450);
+                  setSidebarWidth(newWidth);
+                };
+                const onMouseUp = () => {
+                  document.removeEventListener('mousemove', onMouseMove);
+                  document.removeEventListener('mouseup', onMouseUp);
+                };
+                document.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('mouseup', onMouseUp);
+              }}
+            />
+          )}
         </div>
 
-        {/* Sidebar Toggle Button (Floating) - Hidden when report is expanded */}
+        {/* Sidebar Toggle Button (Floating) */}
         {!isReportExpanded && (
           <button 
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className={`absolute top-1/2 -translate-y-1/2 z-40 bg-neutral-800/80 backdrop-blur border border-white/10 text-gray-400 hover:text-white p-1.5 rounded-r-lg shadow-lg transition-all duration-300 hover:bg-blue-600 hover:border-blue-500 ${
-                  isSidebarOpen ? 'left-72' : 'left-0'
+              className={`absolute top-6 z-40 bg-[#111114]/80 backdrop-blur-md border border-white/10 text-gray-500 hover:text-white p-1.5 rounded-full shadow-2xl transition-all duration-300 hover:bg-blue-600 hover:border-blue-500 ${
+                  isSidebarOpen ? 'left-[285px]' : 'left-4'
               }`}
-              title={isSidebarOpen ? "Collapse Patient List" : "Expand Patient List"}
+              style={{ left: isSidebarOpen ? `${sidebarWidth - 12}px` : '16px' }}
           >
-              {isSidebarOpen ? <ChevronLeft size={16} /> : <Users size={16} />}
+              {isSidebarOpen ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
           </button>
         )}
 
@@ -113,6 +158,8 @@ export default function Home() {
             patient={selectedPatient} 
             siblingImages={siblingImages}
             onSelectSibling={setSelectedPatient}
+            candidates={allPatients}
+            onShowAnalysis={() => setShowExplainableAnalysis(true)}
           />
         </div>
 
@@ -124,37 +171,55 @@ export default function Home() {
              <ConceptReasoning state={conceptState} onChange={handleStateChange} onReset={() => setConceptState(DEFAULT_STATE)} />
           </div>
           
-          {/* Bottom Right: Report (Rest Height - 65%) */}
           <div className="flex-1 flex flex-col min-h-0 bg-bg-dark relative">
-             <DiagnosisPanel state={conceptState} patient={selectedPatient} onExpandedChange={setIsReportExpanded} />
+             <DiagnosisPanel 
+               state={conceptState} 
+               patient={selectedPatient} 
+               candidates={allPatients}
+               onSelectPatient={setSelectedPatient}
+               onExpandedChange={setIsReportExpanded} 
+             />
           </div>
           
         </div>
 
         {/* Statistics Panel Modal */}
         {showStatistics && (
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-8">
-            <div className="bg-[#0b0b0d] border border-white/10 rounded-xl w-full max-w-4xl h-[90vh] flex flex-col shadow-2xl">
-              <div className="h-14 shrink-0 border-b border-white/10 flex items-center justify-between px-6">
-                <div className="flex items-center gap-3">
-                  <BarChart2 size={20} className="text-purple-400" />
-                  <span className="text-sm font-bold text-gray-200 uppercase tracking-wider">
-                    {language === 'zh' ? '队列统计分析' : 'Cohort Statistics'}
-                  </span>
-                </div>
-                <button
-                  onClick={() => setShowStatistics(false)}
-                  className="p-2 hover:bg-white/10 rounded-lg transition-colors text-gray-400 hover:text-white"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              <div className="flex-1 overflow-hidden">
-                <StatisticsPanel patients={allPatients} conceptStates={patientConceptStates} />
-              </div>
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-8 animate-in fade-in duration-300">
+            <div className="bg-[#050507] border border-white/15 rounded-3xl w-full max-w-5xl h-[90vh] flex flex-col shadow-[0_30px_100px_rgba(0,0,0,0.8)] overflow-hidden">
+              <StatisticsPanel 
+                patients={allPatients} 
+                conceptStates={patientConceptStates} 
+                onClose={() => setShowStatistics(false)}
+              />
             </div>
           </div>
         )}
+
+        {/* Difference Alert Panel */}
+        <DifferenceAlert 
+          isOpen={showDifferenceAlert} 
+          onClose={() => setShowDifferenceAlert(false)} 
+          patients={allPatients}
+          language={language}
+        />
+
+        {/* Case Comparison View */}
+        {compareList.length === 2 && (
+          <ComparePatients 
+            patients={compareList}
+            conceptStates={patientConceptStates}
+            onClose={() => setCompareList([])}
+            language={language}
+          />
+        )}
+
+        {/* Explainable Analysis Modal */}
+        <ExplainableAnalysis
+          patient={selectedPatient}
+          isOpen={showExplainableAnalysis}
+          onClose={() => setShowExplainableAnalysis(false)}
+        />
 
       </div>
     </main>

@@ -14,11 +14,11 @@ export const statusFilters = ['All', 'Finalized', 'Reviewed', 'Draft'] as const;
 export type StatusFilter = (typeof statusFilters)[number];
 
 export const reportData: Report[] = [
-  { id: 'RPT-2023-089', patient: '1MC_1424711', date: '2023-11-19', stage: 'T4a', status: 'Finalized' },
-  { id: 'RPT-2023-088', patient: '1MC_1410481', date: '2023-11-18', stage: 'T3', status: 'Draft' },
-  { id: 'RPT-2023-087', patient: '1MC_1427500', date: '2023-11-18', stage: 'T2', status: 'Finalized' },
-  { id: 'RPT-2023-086', patient: '1MC_1452405', date: '2023-11-17', stage: 'T4a', status: 'Finalized' },
-  { id: 'RPT-2023-085', patient: '1MC_1430748', date: '2023-11-17', stage: 'T3', status: 'Reviewed' },
+  { id: 'RPT-2025-089', patient: '1MC_1424711', date: '2025-11-19', stage: 'T4a', status: 'Finalized' },
+  { id: 'RPT-2025-088', patient: '1MC_1410481', date: '2025-11-18', stage: 'T3', status: 'Draft' },
+  { id: 'RPT-2025-087', patient: '1MC_1427500', date: '2025-11-18', stage: 'T2', status: 'Finalized' },
+  { id: 'RPT-2025-086', patient: '1MC_1452405', date: '2025-11-17', stage: 'T4a', status: 'Finalized' },
+  { id: 'RPT-2025-085', patient: '1MC_1430748', date: '2025-11-17', stage: 'T3', status: 'Reviewed' },
 ];
 
 export const stageBadgeClass = (stage: string) => {

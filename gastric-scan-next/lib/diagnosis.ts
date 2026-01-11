@@ -1,5 +1,5 @@
-import { CONCEPT_CONFIGS } from './medical-config';
 import { ConceptState, Patient } from '@/types';
+import { CONCEPT_CONFIGS } from './medical-config';
 
 export interface DiagnosisResult {
   tStage: string;
@@ -53,7 +53,7 @@ export interface DiagnosisResult {
   };
 }
 
-export function calculateDiagnosis(state: ConceptState, patient?: Patient | null): DiagnosisResult {
+export function calculateDiagnosis(state: ConceptState, patient: Patient | null, language: 'zh' | 'en' = 'zh'): DiagnosisResult {
   // ---------------------------------------------------------
   // Enhanced Logic for Probabilities (Based on updated CBM)
   // ---------------------------------------------------------
@@ -64,20 +64,20 @@ export function calculateDiagnosis(state: ConceptState, patient?: Patient | null
   const proliferationScore = state.c1 * 0.4 + state.c3 * 0.3;
   if (state.c1 > 50) {
     tStageFactors.push({ 
-      factor: `Ki-67 高表达 (${state.c1}%)`, 
-      contribution: '提示高增殖活性，倾向进展期', 
+      factor: language === 'zh' ? `Ki-67 高表达 (${state.c1}%)` : `High Ki-67 (${state.c1}%)`, 
+      contribution: language === 'zh' ? '提示高增殖活性，倾向进展期' : 'High proliferation, leans toward advanced', 
       impact: 'negative' 
     });
   } else if (state.c1 > 30) {
     tStageFactors.push({ 
-      factor: `Ki-67 中等 (${state.c1}%)`, 
-      contribution: '增殖活性中等', 
+      factor: language === 'zh' ? `Ki-67 中等 (${state.c1}%)` : `Moderate Ki-67 (${state.c1}%)`, 
+      contribution: language === 'zh' ? '增殖活性中等' : 'Moderate proliferation', 
       impact: 'neutral' 
     });
   } else {
     tStageFactors.push({ 
-      factor: `Ki-67 低表达 (${state.c1}%)`, 
-      contribution: '增殖活性低，倾向早期', 
+      factor: language === 'zh' ? `Ki-67 低表达 (${state.c1}%)` : `Low Ki-67 (${state.c1}%)`, 
+      contribution: language === 'zh' ? '增殖活性低，倾向早期' : 'Low proliferation, leans toward early', 
       impact: 'positive' 
     });
   }
@@ -85,26 +85,28 @@ export function calculateDiagnosis(state: ConceptState, patient?: Patient | null
   const invasionScore = (state.vascularInvasion ? 30 : 0) + (state.neuralInvasion ? 20 : 0);
   if (state.vascularInvasion) {
     tStageFactors.push({ 
-      factor: '脉管侵犯 (LVI+)', 
-      contribution: '显著增加局部进展风险 (+30分)', 
+      factor: language === 'zh' ? '脉管侵犯 (LVI+)' : 'Vascular Invasion (LVI+)', 
+      contribution: language === 'zh' ? '显著增加局部进展风险 (+30分)' : 'Increases local progression risk (+30 pts)', 
       impact: 'negative' 
     });
   }
   if (state.neuralInvasion) {
     tStageFactors.push({ 
-      factor: '神经侵犯 (PNI+)', 
-      contribution: '增加局部复发风险 (+20分)', 
+      factor: language === 'zh' ? '神经侵犯 (PNI+)' : 'Neural Invasion (PNI+)', 
+      contribution: language === 'zh' ? '增加局部复发风险 (+20分)' : 'Increases local recurrence risk (+20 pts)', 
       impact: 'negative' 
     });
   }
 
   const diffVal = state.differentiation || 2;
   const differentiationPenalty = (diffVal - 1) * 8; 
-  const diffLabels = ['高分化', '中分化', '中-低分化', '低分化', '未知'];
+  const diffLabels = language === 'zh' 
+    ? ['高分化', '中分化', '中-低分化', '低分化', '未知']
+    : ['Well-diff', 'Moderately-diff', 'Mod-Poorly-diff', 'Poorly-diff', 'Unknown'];
   if (diffVal >= 3) {
     tStageFactors.push({ 
-      factor: `分化程度: ${diffLabels[diffVal - 1] || '低分化'}`, 
-      contribution: '低分化与更深浸润相关', 
+      factor: language === 'zh' ? `分化程度: ${diffLabels[diffVal - 1]}` : `Differentiation: ${diffLabels[diffVal - 1]}`, 
+      contribution: language === 'zh' ? '低分化与更深浸润相关' : 'Poor diff correlates with deeper invasion', 
       impact: 'negative' 
     });
   }
@@ -125,15 +127,15 @@ export function calculateDiagnosis(state: ConceptState, patient?: Patient | null
   const immuneScore = state.c4 * 0.5 + state.c2 * 0.3;
   if (state.c4 > 30) {
     nStageFactors.push({ 
-      factor: `FoxP3 高 (${state.c4}%)`, 
-      contribution: 'Treg 浸润增加，免疫抑制微环境', 
+      factor: language === 'zh' ? `FoxP3 高 (${state.c4}%)` : `High FoxP3 (${state.c4}%)`, 
+      contribution: language === 'zh' ? 'Treg 浸润增加，免疫抑制微环境' : 'High Treg infiltration, immunosuppressive TME', 
       impact: 'negative' 
     });
   }
   if (state.c2 > 10) {
     nStageFactors.push({ 
-      factor: `CPS 阳性 (${state.c2})`, 
-      contribution: 'PD-L1 表达，可能对免疫治疗敏感', 
+      factor: language === 'zh' ? `CPS 阳性 (${state.c2})` : `CPS Positive (${state.c2})`, 
+      contribution: language === 'zh' ? 'PD-L1 表达，可能对免疫治疗敏感' : 'PD-L1 expression, may be sensitive to immunotherapy', 
       impact: 'neutral' 
     });
   }
@@ -141,25 +143,27 @@ export function calculateDiagnosis(state: ConceptState, patient?: Patient | null
   const microEnvScore = (state.c6 > state.c7) ? 20 : 0; 
   if (state.c6 > state.c7) {
     nStageFactors.push({ 
-      factor: 'CD4/CD8 比值倒置', 
-      contribution: 'CD4 > CD8，可能提示免疫失调', 
+      factor: language === 'zh' ? 'CD4/CD8 比值倒置' : 'CD4/CD8 Inversion', 
+      contribution: language === 'zh' ? 'CD4 > CD8，可能提示免疫失调' : 'CD4 > CD8, suggests immune imbalance', 
       impact: 'negative' 
     });
   }
 
   const laurenVal = state.lauren ?? 1;
   const laurenRisk = (laurenVal === 0) ? 30 : (laurenVal === 4 ? 15 : 0);
-  const laurenLabels = ['弥漫型', '肠型', '混合型', '未知'];
+  const laurenLabels = language === 'zh' 
+    ? ['弥漫型', '肠型', '混合型', '未知']
+    : ['Diffuse', 'Intestinal', 'Mixed', 'Unknown'];
   if (laurenVal === 0) {
     nStageFactors.push({ 
-      factor: `Lauren 分型: 弥漫型`, 
-      contribution: '弥漫型与更高淋巴结转移率相关', 
+      factor: language === 'zh' ? `Lauren 分型: 弥漫型` : `Lauren Type: Diffuse`, 
+      contribution: language === 'zh' ? '弥漫型与更高淋巴结转移率相关' : 'Diffuse type correlates with nodal metastasis', 
       impact: 'negative' 
     });
   } else if (laurenVal === 1) {
     nStageFactors.push({ 
-      factor: `Lauren 分型: 肠型`, 
-      contribution: '肠型预后相对较好', 
+      factor: language === 'zh' ? `Lauren 分型: 肠型` : `Lauren Type: Intestinal`, 
+      contribution: language === 'zh' ? '肠型预后相对较好' : 'Intestinal type has better prognosis', 
       impact: 'positive' 
     });
   }
@@ -179,33 +183,37 @@ export function calculateDiagnosis(state: ConceptState, patient?: Patient | null
   const stageConfidence = Math.floor((tConf + nConf) / 2);
 
   // 模型局限性说明
-  const limitations: string[] = [
+  const limitations = language === 'zh' ? [
     '本模型基于免疫组化特征推断，未整合影像学深度信息',
     '超声图像分辨率可能影响边界判断准确性',
     '模型训练数据以中国人群为主，跨人群泛化性待验证'
+  ] : [
+    'Model based on IHC features, imaging features pending full integration',
+    'Resolution may affect boundary accuracy',
+    'Training data primarily Asian cohorts, validation pending'
   ];
 
   // 临床建议
   const clinicalSuggestions: string[] = [];
   if (highRisk) {
-    clinicalSuggestions.push('建议多学科会诊 (MDT) 讨论治疗方案');
-    clinicalSuggestions.push('考虑新辅助化疗评估');
+    clinicalSuggestions.push(language === 'zh' ? '建议多学科会诊 (MDT) 讨论治疗方案' : 'Recommend MDT for treatment planning');
+    clinicalSuggestions.push(language === 'zh' ? '考虑新辅助化疗评估' : 'Evaluate for neoadjuvant chemotherapy');
   }
   if (state.vascularInvasion || state.neuralInvasion) {
-    clinicalSuggestions.push('术后需密切随访，警惕局部复发');
+    clinicalSuggestions.push(language === 'zh' ? '术后需密切随访，警惕局部复发' : 'Close post-op follow-up required due to high recurrence risk');
   }
   if (state.c2 > 5) {
-    clinicalSuggestions.push('CPS 阳性，可考虑免疫检查点抑制剂');
+    clinicalSuggestions.push(language === 'zh' ? 'CPS 阳性，可考虑免疫检查点抑制剂' : 'CPS positive, consider checkpoint inhibitors');
   }
   if (clinicalSuggestions.length === 0) {
-    clinicalSuggestions.push('倾向早期病变，建议规范手术切除');
-    clinicalSuggestions.push('术后定期随访监测');
+    clinicalSuggestions.push(language === 'zh' ? '倾向早期病变，建议规范手术切除' : 'Likely early stage, standard surgery recommended');
+    clinicalSuggestions.push(language === 'zh' ? '术后定期随访监测' : 'Routine post-op monitoring');
   }
 
   // 术前决策建议（核心临床价值）
   const preoperativeAdvice = generatePreoperativeAdvice(
     tStage, nStage, tScore, nScore, highRisk, 
-    state, tStageFactors, nStageFactors
+    state, tStageFactors, nStageFactors, language
   );
 
   // 与病理金标准对比
@@ -239,22 +247,32 @@ export function calculateDiagnosis(state: ConceptState, patient?: Patient | null
       
       if (totalDiff === 0) {
         discrepancy = 'none';
-        discrepancyExplanation = '模型预测与病理金标准完全一致';
+        discrepancyExplanation = language === 'zh' ? '模型预测与病理金标准完全一致' : 'Prediction matches gold standard';
       } else if (totalDiff <= 2) {
         discrepancy = 'minor';
-        discrepancyExplanation = `存在轻微差异：预测 ${tStage}${nStage} vs 实际 pT${pT}N${pN}。差异在临床可接受范围内。`;
+        discrepancyExplanation = language === 'zh' 
+          ? `存在轻微差异：预测 ${tStage}${nStage} vs 实际 pT${pT}N${pN}。差异在临床可接受范围内。`
+          : `Minor discrepancy: Predicted ${tStage}${nStage} vs Actual pT${pT}N${pN}. Clinically acceptable.`;
       } else {
         discrepancy = 'major';
-        discrepancyExplanation = `⚠️ 显著差异：预测 ${tStage}${nStage} vs 实际 pT${pT}N${pN}。`;
+        discrepancyExplanation = language === 'zh'
+          ? `⚠️ 显著差异：预测 ${tStage}${nStage} vs 实际 pT${pT}N${pN}。`
+          : `⚠️ Significant discrepancy: Predicted ${tStage}${nStage} vs Actual pT${pT}N${pN}.`;
         
         // 分析差异原因
         if (actualTNum > predictedTNum) {
-          discrepancyExplanation += ' 模型低估了浸润深度，可能原因：(1) 超声图像未充分显示深层浸润；(2) 免疫组化指标未能反映真实侵袭性。';
+          discrepancyExplanation += language === 'zh' 
+            ? ' 模型低估了浸润深度，可能原因：(1) 超声图像未充分显示深层浸润；(2) 免疫组化指标未能反映真实侵袭性。'
+            : ' Model underestimated invasion. Possible causes: (1) Incomplete imaging; (2) IHC markers lack intensity.';
         } else if (actualTNum < predictedTNum) {
-          discrepancyExplanation += ' 模型高估了浸润深度，可能原因：免疫组化指标偏高但肿瘤实际体积较小。';
+          discrepancyExplanation += language === 'zh'
+            ? ' 模型高估了浸润深度，可能原因：免疫组化指标偏高但肿瘤实际体积较小。'
+            : ' Model overestimated invasion. Possible cause: High IHC with small tumor size.';
         }
         if (actualNNum > predictedNNum) {
-          discrepancyExplanation += ' 模型低估了淋巴结转移，建议重点关注 FoxP3/Lauren 分型等高危因素。';
+          discrepancyExplanation += language === 'zh'
+            ? ' 模型低估了淋巴结转移，建议重点关注 FoxP3/Lauren 分型等高危因素。'
+            : ' Model underestimated nodal status. Focus on FoxP3/Lauren type.';
         }
       }
       
@@ -314,7 +332,8 @@ function generatePreoperativeAdvice(
   highRisk: boolean,
   state: ConceptState,
   tFactors: DiagnosisResult['reasoning']['tStageFactors'],
-  nFactors: DiagnosisResult['reasoning']['nStageFactors']
+  nFactors: DiagnosisResult['reasoning']['nStageFactors'],
+  language: 'zh' | 'en' = 'zh'
 ): DiagnosisResult['preoperativeAdvice'] {
   
   const isAdvanced = tStage.includes('3') || tStage.includes('4') || nStage !== 'N0';
@@ -323,11 +342,17 @@ function generatePreoperativeAdvice(
   // 综合评估
   let overallAssessment = '';
   if (isEarly) {
-    overallAssessment = `倾向早期胃癌 (c${tStage}${nStage})，预后较好。建议评估内镜下切除或腹腔镜手术可行性。`;
+    overallAssessment = language === 'zh'
+      ? `倾向早期胃癌 (c${tStage}${nStage})，预后较好。建议评估内镜下切除或腹腔镜手术可行性。`
+      : `Likely early gastric cancer (c${tStage}${nStage}), favorable prognosis. Evaluate for ESD or laparoscopic surgery.`;
   } else if (highRisk || tStage.includes('4')) {
-    overallAssessment = `进展期胃癌可能性大 (c${tStage}${nStage})，存在多项高危因素。强烈建议多学科讨论，评估新辅助治疗获益。`;
+    overallAssessment = language === 'zh'
+      ? `进展期胃癌可能性大 (c${tStage}${nStage})，存在多项高危因素。强烈建议多学科讨论，评估新辅助治疗获益。`
+      : `Likely advanced gastric cancer (c${tStage}${nStage}) with high risk. Strongly recommend MDT for neoadjuvant options.`;
   } else {
-    overallAssessment = `局部进展期胃癌 (c${tStage}${nStage})，需综合评估手术时机和方案。`;
+    overallAssessment = language === 'zh'
+      ? `局部进展期胃癌 (c${tStage}${nStage})，需综合评估手术时机和方案。`
+      : `Locally advanced gastric cancer (c${tStage}${nStage}). Comprehensive evaluation of surgical timing required.`;
   }
   
   // 紧迫程度
@@ -341,56 +366,59 @@ function generatePreoperativeAdvice(
   // 建议完善检查
   const recommendedWorkup: string[] = [];
   if (isAdvanced) {
-    recommendedWorkup.push('腹部增强 CT 评估浸润深度及远处转移');
-    recommendedWorkup.push('内镜超声 (EUS) 精确评估 T 分期');
+    recommendedWorkup.push(language === 'zh' ? '腹部增强 CT 评估浸润深度及远处转移' : 'Enhanced abdominal CT for invasion/metastasis');
+    recommendedWorkup.push(language === 'zh' ? '内镜超声 (EUS) 精确评估 T 分期' : 'EUS for accurate T-staging');
   }
   if (nStage !== 'N0' || nScore > 30) {
-    recommendedWorkup.push('PET-CT 排除远处转移');
+    recommendedWorkup.push(language === 'zh' ? 'PET-CT 排除远处转移' : 'PET-CT to exclude systemic metastasis');
   }
   if (state.c2 > 5) {
-    recommendedWorkup.push('完善 HER2 检测，评估靶向治疗可能');
+    recommendedWorkup.push(language === 'zh' ? '完善 HER2 检测，评估靶向治疗可能' : 'HER2 testing for targeted therapy options');
   }
   if (recommendedWorkup.length === 0) {
-    recommendedWorkup.push('常规术前检查（血常规、生化、肿瘤标志物）');
-    recommendedWorkup.push('胃镜复查确认病变范围');
+    recommendedWorkup.push(language === 'zh' ? '常规术前检查（血常规、生化、肿瘤标志物）' : 'Routine pre-op labs (CBC, Chemistry, Markers)');
+    recommendedWorkup.push(language === 'zh' ? '胃镜复查确认病变范围' : 'Repeat endoscopy for margin assessment');
   }
   
   // 治疗考量
   const treatmentConsiderations: string[] = [];
   if (isEarly) {
-    treatmentConsiderations.push('符合 ESD 指征可考虑内镜下切除');
-    treatmentConsiderations.push('腹腔镜远端/近端胃切除术');
+    treatmentConsiderations.push(language === 'zh' ? '符合 ESD 指征可考虑内镜下切除' : 'Consider ESD if criteria met');
+    treatmentConsiderations.push(language === 'zh' ? '腹腔镜远端/近端胃切除术' : 'Laparoscopic distal/proximal gastrectomy');
   } else if (highRisk) {
-    treatmentConsiderations.push('新辅助化疗 (SOX/XELOX/FLOT) 后再评估手术');
-    treatmentConsiderations.push('术后辅助化疗必要性高');
+    treatmentConsiderations.push(language === 'zh' ? '新辅助化疗 (SOX/XELOX/FLOT) 后再评估手术' : 'Neoadjuvant (SOX/XELOX/FLOT) before surgery');
+    treatmentConsiderations.push(language === 'zh' ? '术后辅助化疗必要性高' : 'Post-op adjuvant chemotherapy strongly indicated');
   } else {
-    treatmentConsiderations.push('根治性胃切除 + D2 淋巴结清扫');
-    treatmentConsiderations.push('术后根据病理结果决定辅助治疗');
+    treatmentConsiderations.push(language === 'zh' ? '根治性胃切除 + D2 淋巴结清扫' : 'Radical gastrectomy + D2 lymphadenectomy');
+    treatmentConsiderations.push(language === 'zh' ? '术后根据病理结果决定辅助治疗' : 'Adjuvant therapy based on final pathology');
   }
   if (state.c2 > 10) {
-    treatmentConsiderations.push('CPS ≥ 10，可考虑免疫联合化疗');
+    treatmentConsiderations.push(language === 'zh' ? 'CPS ≥ 10，可考虑免疫联合化疗' : 'CPS ≥ 10, consider IO + Chemotherapy');
   }
   
   // 是否需要MDT
   const mdtRequired = highRisk || tStage.includes('4') || nStage === 'N3';
   
   // 不确定性说明
-  const uncertaintyNotes: string[] = [
+  const uncertaintyNotes: string[] = language === 'zh' ? [
     '术前分期准确率约 70-85%，最终以术后病理为准',
     '超声对微小淋巴结转移检出率有限，可能存在低估'
+  ] : [
+    'Pre-op accuracy 70-85%, final stage per pathology',
+    'Ultrasound may underestimate micro-nodal metastasis'
   ];
   
   // 根据置信度添加不确定性说明
   const avgConfidence = (tScore + nScore) / 2;
   if (avgConfidence < 50) {
-    uncertaintyNotes.push('当前预测置信度偏低，建议结合其他影像学检查综合判断');
+    uncertaintyNotes.push(language === 'zh' ? '当前预测置信度偏低，建议结合其他影像学检查综合判断' : 'Low confidence, clinical correlation required');
   }
   
   // 根据高危因素数量
   const highRiskFactorCount = tFactors.filter(f => f.impact === 'negative').length + 
                               nFactors.filter(f => f.impact === 'negative').length;
   if (highRiskFactorCount >= 3) {
-    uncertaintyNotes.push(`存在 ${highRiskFactorCount} 项高危因素，实际分期可能偏晚`);
+    uncertaintyNotes.push(language === 'zh' ? `存在 ${highRiskFactorCount} 项高危因素，实际分期可能偏晚` : `Multiple risk factors (${highRiskFactorCount}), final stage may be higher`);
   }
   
   return {
@@ -431,160 +459,104 @@ export function generateNarrativeReport(
 ): string[] {
   const { tStage, nStage, confidence, flags, validation, reasoning } = diagnosis;
   const lines: string[] = [];
-  const timeStr = new Date().toISOString().split('T')[1].substring(0, 8);
-  const dateStr = new Date().toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US');
   const clin = patient?.clinical;
 
   const descriptions = getFeatureDescriptions(state, language);
 
   if (language === 'zh') {
-    // ==================== 报告头 ====================
-    lines.push(`╔══════════════════════════════════════════════════════════════╗`);
-    lines.push(`║           胃癌 T/N 分期 AI 辅助诊断报告                       ║`);
-    lines.push(`╚══════════════════════════════════════════════════════════════╝`);
-    lines.push(``);
-    
-    // ==================== 患者信息 ====================
-    lines.push(`【患者信息】`);
-    lines.push(`  病例号: ${patient?.id_short ?? '未知'}`);
-    if (clin) {
-      lines.push(`  性  别: ${clin.sex === 'Male' ? '男' : '女'}    年龄: ${clin.age}岁`);
-      lines.push(`  部  位: ${clin.location || '未记录'}`);
-      if (clin.tumorSize?.length || clin.tumorSize?.thickness) {
-        lines.push(`  肿瘤大小: ${clin.tumorSize.length ?? '?'} × ${clin.tumorSize.thickness ?? '?'} cm`);
-      }
-    }
-    lines.push(`  报告时间: ${dateStr} ${timeStr}`);
+    // ==================== 1. AI 核心预测 ====================
+    lines.push(`【AI 辅助诊断结论】`);
+    lines.push(`• 预测分期：c${tStage}${nStage}`);
+    lines.push(`• 风险等级：${flags.highRisk ? '⚠️ 高危 (High Risk)' : '✓ 低危 (Low Risk)'}`);
+    lines.push(`• 置信指数：综合 ${confidence.overall}% (T: ${confidence.t}%, N: ${confidence.n}%)`);
     lines.push(``);
 
-    // ==================== AI 预测结果 ====================
-    lines.push(`【AI 预测结果】`);
-    lines.push(`  ┌─────────────────────────────────────────────────────────┐`);
-    lines.push(`  │  预测分期: ${tStage}${nStage}                                          │`);
-    lines.push(`  │  置信度: T分期 ${confidence.t}% | N分期 ${confidence.n}% | 综合 ${confidence.overall}%  │`);
-    lines.push(`  │  风险等级: ${flags.highRisk ? '⚠️ 高危' : '✓ 低危'}                                    │`);
-    lines.push(`  └─────────────────────────────────────────────────────────┘`);
-    lines.push(``);
-
-    // ==================== 与病理金标准对比 ====================
+    // ==================== 3. 与病理对比 ====================
     if (validation) {
-      lines.push(`【病理金标准对比】`);
-      lines.push(`  术后病理: p${validation.groundTruth?.t}${validation.groundTruth?.n}${validation.groundTruth?.m} (Stage ${validation.groundTruth?.stage})`);
-      lines.push(`  AI 预测: ${tStage}${nStage}`);
-      
-      if (validation.discrepancy === 'none') {
-        lines.push(`  ✓ 预测与病理一致`);
-      } else if (validation.discrepancy === 'minor') {
-        lines.push(`  △ 轻微差异 (临床可接受)`);
-        lines.push(`    ${validation.discrepancyExplanation}`);
-    } else {
-        lines.push(`  ⚠️ 显著差异 - 需关注`);
-        lines.push(`    ${validation.discrepancyExplanation}`);
+      lines.push(`【病理金标准对比验证】`);
+      lines.push(`• 术后病理：p${validation.groundTruth?.t}${validation.groundTruth?.n}${validation.groundTruth?.m} (Stage ${validation.groundTruth?.stage})`);
+      lines.push(`• 对比结果：${validation.discrepancy === 'none' ? '✓ 预测完全一致' : validation.discrepancy === 'minor' ? '△ 存在轻微差异' : '⚠️ 存在显著差异'}`);
+      if (validation.discrepancyExplanation) {
+        lines.push(`• 差异分析：${validation.discrepancyExplanation}`);
       }
       lines.push(``);
     }
 
-    // ==================== 推理依据 ====================
-    lines.push(`【T 分期推理依据】`);
+    // ==================== 4. 逻辑推理链 ====================
+    lines.push(`【分期逻辑推理链 (Evidence Logic)】`);
+    lines.push(`[T分期依据]`);
     reasoning.tStageFactors.forEach(f => {
       const icon = f.impact === 'negative' ? '↑' : f.impact === 'positive' ? '↓' : '→';
-      lines.push(`  ${icon} ${f.factor}`);
-      lines.push(`    └─ ${f.contribution}`);
+      lines.push(`  ${icon} ${f.factor} ── ${f.contribution}`);
     });
     lines.push(``);
 
-    lines.push(`【N 分期推理依据】`);
+    lines.push(`[N分期依据]`);
     reasoning.nStageFactors.forEach(f => {
       const icon = f.impact === 'negative' ? '↑' : f.impact === 'positive' ? '↓' : '→';
-      lines.push(`  ${icon} ${f.factor}`);
-      lines.push(`    └─ ${f.contribution}`);
+      lines.push(`  ${icon} ${f.factor} ── ${f.contribution}`);
     });
     lines.push(``);
 
-    // ==================== 免疫组化特征 ====================
-    lines.push(`【免疫组化特征分析】`);
-    lines.push(`  • Ki-67: ${descriptions.ki67}`);
-    lines.push(`  • CPS:   ${descriptions.cps}`);
-    lines.push(`  • PD-1:  ${descriptions.pd1}`);
-    lines.push(`  • FoxP3: ${descriptions.foxp3}`);
-    if (state.vascularInvasion) lines.push(`  • 脉管侵犯: 阳性 (LVI+) ⚠️`);
-    if (state.neuralInvasion) lines.push(`  • 神经侵犯: 阳性 (PNI+) ⚠️`);
+    lines.push(`【生物学行为分析】`);
+    lines.push(`• 增殖活性：${descriptions.ki67}`);
+    lines.push(`• 免疫微环境：${descriptions.cps}；${descriptions.foxp3}`);
+    lines.push(`• 免疫逃逸：${descriptions.pd1}`);
+    if (state.vascularInvasion) lines.push(`• 脉管侵犯：阳性 (LVI+) ⚠️`);
+    if (state.neuralInvasion) lines.push(`• 神经侵犯：阳性 (PNI+) ⚠️`);
     lines.push(``);
 
-    // ==================== 临床建议 ====================
-    lines.push(`【临床建议】`);
+    // ==================== 6. 建议 ====================
+    lines.push(`【下一步临床行动建议】`);
     reasoning.clinicalSuggestions.forEach((s, i) => {
       lines.push(`  ${i + 1}. ${s}`);
     });
-    lines.push(``);
-
-    // ==================== 模型局限性 ====================
-    lines.push(`【模型局限性说明】`);
-    reasoning.limitations.forEach(l => {
-      lines.push(`  • ${l}`);
-    });
-    lines.push(``);
-
-    // ==================== 免责声明 ====================
-    lines.push(`────────────────────────────────────────────────────────────────`);
-    lines.push(`⚕️ 本报告由 AI 辅助生成，仅供临床参考，不能替代医生诊断。`);
-    lines.push(`   最终诊断请结合病理、影像及临床综合判断。`);
-    lines.push(`────────────────────────────────────────────────────────────────`);
 
   } else {
-    // English version
-    lines.push(`╔══════════════════════════════════════════════════════════════╗`);
-    lines.push(`║      Gastric Cancer T/N Staging AI Diagnostic Report         ║`);
-    lines.push(`╚══════════════════════════════════════════════════════════════╝`);
-    lines.push(``);
-    
-    lines.push(`[PATIENT INFORMATION]`);
-    lines.push(`  Case ID: ${patient?.id_short ?? 'N/A'}`);
-    if (clin) {
-      lines.push(`  Sex: ${clin.sex}    Age: ${clin.age}y`);
-      lines.push(`  Location: ${clin.location || 'Not recorded'}`);
-    }
-    lines.push(`  Report Time: ${dateStr} ${timeStr}`);
-    lines.push(``);
-
-    lines.push(`[AI PREDICTION]`);
-    lines.push(`  Predicted Stage: ${tStage}${nStage}`);
-    lines.push(`  Confidence: T ${confidence.t}% | N ${confidence.n}% | Overall ${confidence.overall}%`);
-    lines.push(`  Risk Level: ${flags.highRisk ? '⚠️ HIGH RISK' : '✓ LOW RISK'}`);
+    // English version - Detailed concised
+    lines.push(`[AI CORE DIAGNOSTIC VERDICT]`);
+    lines.push(`• Predicted Stage: c${tStage}${nStage}`);
+    lines.push(`• Risk Profile: ${flags.highRisk ? 'HIGH RISK ⚠️' : 'LOW RISK ✓'}`);
+    lines.push(`• Confidence: Aggregated ${confidence.overall}% (T: ${confidence.t}%, N: ${confidence.n}%)`);
     lines.push(``);
 
     if (validation) {
-      lines.push(`[PATHOLOGY COMPARISON]`);
-      lines.push(`  Ground Truth: p${validation.groundTruth?.t}${validation.groundTruth?.n}${validation.groundTruth?.m}`);
-      lines.push(`  AI Prediction: ${tStage}${nStage}`);
-      lines.push(`  ${validation.discrepancy === 'none' ? '✓ Match' : validation.discrepancy === 'minor' ? '△ Minor discrepancy' : '⚠️ Major discrepancy'}`);
+      lines.push(`[GOLD STANDARD VALIDATION]`);
+      lines.push(`• Post-op Pathology: p${validation.groundTruth?.t}${validation.groundTruth?.n}${validation.groundTruth?.m} (Stage ${validation.groundTruth?.stage})`);
+      lines.push(`• Result: ${validation.discrepancy === 'none' ? '✓ Complete Match' : validation.discrepancy === 'minor' ? '△ Minor Discrepancy' : '⚠️ Significant Discrepancy'}`);
       if (validation.discrepancyExplanation) {
-        lines.push(`  Note: ${validation.discrepancyExplanation}`);
+        lines.push(`• Analysis: ${validation.discrepancyExplanation}`);
       }
-        lines.push(``);
+      lines.push(``);
     }
 
-    lines.push(`[REASONING FACTORS]`);
-    lines.push(`T-Stage:`);
+    lines.push(`[STAGING EVIDENCE LOGIC]`);
+    lines.push(`[T-Stage Factors]`);
     reasoning.tStageFactors.forEach(f => {
-      lines.push(`  • ${f.factor}: ${f.contribution}`);
-    });
-    lines.push(`N-Stage:`);
-    reasoning.nStageFactors.forEach(f => {
-      lines.push(`  • ${f.factor}: ${f.contribution}`);
+      const icon = f.impact === 'negative' ? '↑' : f.impact === 'positive' ? '↓' : '→';
+      lines.push(`  ${icon} ${f.factor} ── ${f.contribution}`);
     });
     lines.push(``);
 
-    lines.push(`[CLINICAL RECOMMENDATIONS]`);
+    lines.push(`[N-Stage Factors]`);
+    reasoning.nStageFactors.forEach(f => {
+      const icon = f.impact === 'negative' ? '↑' : f.impact === 'positive' ? '↓' : '→';
+      lines.push(`  ${icon} ${f.factor} ── ${f.contribution}`);
+    });
+    lines.push(``);
+
+    lines.push(`[BIOLOGICAL BEHAVIOR ANALYSIS]`);
+    lines.push(`• Proliferation: ${descriptions.ki67}`);
+    lines.push(`• Immune Environment: ${descriptions.cps}; ${descriptions.foxp3}`);
+    lines.push(`• Immune Escape: ${descriptions.pd1}`);
+    if (state.vascularInvasion) lines.push(`• Vascular Invasion: Positive (LVI+) ⚠️`);
+    if (state.neuralInvasion) lines.push(`• Neural Invasion: Positive (PNI+) ⚠️`);
+    lines.push(``);
+
+    lines.push(`[NEXT CLINICAL ACTIONS]`);
     reasoning.clinicalSuggestions.forEach((s, i) => {
       lines.push(`  ${i + 1}. ${s}`);
     });
-    lines.push(``);
-
-    lines.push(`────────────────────────────────────────────────────────────────`);
-    lines.push(`⚕️ AI-assisted report for reference only. Final diagnosis`);
-    lines.push(`   requires clinical, pathological, and imaging correlation.`);
-    lines.push(`────────────────────────────────────────────────────────────────`);
   }
 
   return lines;
@@ -620,4 +592,3 @@ export function generateSummaryPoints(
 
   return [inferencePoint, clinicalCorrelation, actionPoint];
 }
-

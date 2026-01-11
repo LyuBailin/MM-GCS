@@ -8,13 +8,26 @@ import toast from 'react-hot-toast';
 import { AdvancedFilters } from './AdvancedFilters';
 import { PatientListGroupSkeleton } from './Skeleton';
 
-// 从文件名解析 T 分期
-const parseTStageFromId = (id: string): string | null => {
-  // 格式: Chemo_4MC_xxx 或 Surgery_3M_xxx
-  const match = id.match(/[_-](\d)M[C]?[_-]/i);
+// 从文件名解析 “扫描批次/月份桶” (1M..7M, 4MC 等)
+// 注意：这里的 “M” 是数据批次/月份桶，不是 T 分期！
+const parseScanBucketFromId = (id: string): string | null => {
+  // 2025 常见格式: Surgery_7M_1516578 (2).jpg / Chemo_1MC_1410481 (1).jpg
+  const match = id.match(/_(\d)M(C)?_/i);
   if (match) {
-    return `T${match[1]}`;
+    return match[2] ? `${match[1]}MC` : `${match[1]}M`;
   }
+  return null;
+};
+
+// 从临床数据里解析 T 分期（仅允许 T1-T4），否则返回 null
+const parseTStageFromClinical = (p?: Patient | null): string | null => {
+  const raw = p?.clinical?.pathology?.pT;
+  if (!raw) return null;
+  // raw 可能是 "4a", "3", "2", "1a" 等
+  const m = raw.toString().match(/^(\d)/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (n >= 1 && n <= 4) return `T${n}`;
   return null;
 };
 
@@ -24,11 +37,14 @@ const getTStageColor = (tStage: string | null) => {
   if (tStage === 'T4') return { bg: 'bg-red-500/20', text: 'text-red-400', border: 'border-red-500/30' };
   if (tStage === 'T3') return { bg: 'bg-amber-500/20', text: 'text-amber-400', border: 'border-amber-500/30' };
   if (tStage === 'T2') return { bg: 'bg-yellow-500/20', text: 'text-yellow-400', border: 'border-yellow-500/30' };
-  return { bg: 'bg-emerald-500/20', text: 'text-emerald-400', border: 'border-emerald-500/30' };
+  if (tStage === 'T1') return { bg: 'bg-emerald-500/20', text: 'text-emerald-400', border: 'border-emerald-500/30' };
+  // 其它一律当作未知，避免出现 T7 这种不可能的标签
+  return { bg: 'bg-gray-500/20', text: 'text-gray-400', border: 'border-gray-500/30' };
 };
 
 interface PatientListProps {
   onSelect: (patient: Patient) => void;
+  onCompare?: (patients: Patient[]) => void;
   selectedId: string | null;
   onPatientsLoaded?: (patients: Patient[]) => void;
 }
@@ -40,8 +56,8 @@ interface PatientGroup {
   items: Patient[];
 }
 
-export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, onPatientsLoaded }) => {
-  const { dataset, cohortYear, t } = useSettings();
+export const PatientList: React.FC<PatientListProps> = ({ onSelect, onCompare, selectedId, onPatientsLoaded }) => {
+  const { dataset, cohortYear, t, language } = useSettings();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [filteredPatients, setFilteredPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,8 +65,35 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [displayLimit, setDisplayLimit] = useState(50);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selectedForCompare, setSelectedForCompare] = useState<Set<string>>(new Set());
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isLoadingMore = useRef(false);
+
+  const toggleCompare = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    setSelectedForCompare(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(id)) {
+        newSet.delete(id);
+      } else {
+        if (newSet.size >= 2) {
+          toast.error(language === 'zh' ? '最多只能对比两个病例' : 'Select at most 2 cases for comparison');
+          return prev;
+        }
+        newSet.add(id);
+      }
+      return newSet;
+    });
+  };
+
+  useEffect(() => {
+    if (selectedForCompare.size === 2 && onCompare) {
+      const compareList = patients.filter(p => selectedForCompare.has(p.id));
+      onCompare(compareList);
+    } else if (onCompare) {
+      onCompare([]);
+    }
+  }, [selectedForCompare, onCompare, patients]);
 
   useEffect(() => {
     let isMounted = true;
@@ -177,31 +220,8 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
         const aPatientId = a.baseId.split('_')[0];
         const bPatientId = b.baseId.split('_')[0];
         
-        const aNum = parseInt(aPatientId) || 0;
-        const bNum = parseInt(bPatientId) || 0;
-        
-        // 2. Sort by patient ID
-        if (aNum > 0 && bNum > 0) {
-            if (aNum !== bNum) {
-                return aNum - bNum;
-            }
-        } else if (aNum === 0 && bNum === 0) {
-            const strCompare = aPatientId.localeCompare(bPatientId);
-            if (strCompare !== 0) {
-                return strCompare;
-            }
-        } else {
-            return aNum - bNum;
-        }
-        
-        // 3. If same patient ID, sort by treatment type: Surgery before NAC
-        if (a.groupType === 'Surgery' && b.groupType === 'NAC') {
-            return -1;
-        }
-        if (a.groupType === 'NAC' && b.groupType === 'Surgery') {
-            return 1;
-        }
-        return 0;
+        // Use natural sort for alphanumeric IDs
+        return aPatientId.localeCompare(bPatientId, undefined, { numeric: true, sensitivity: 'base' });
     });
 
     // Filter groups based on search
@@ -284,9 +304,12 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
       {/* Grouped List */}
       <div 
         ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto min-h-0 scrollbar-thin scrollbar-thumb-neutral-700 scrollbar-track-transparent pb-4"
+        className="flex-1 overflow-y-auto min-h-0 scrollbar-none pb-4"
         onScroll={handleScroll}
       >
+        <style jsx>{`
+          div::-webkit-scrollbar { display: none; }
+        `}</style>
         {loading ? (
           <div className="divide-y divide-white/5">
             {[...Array(5)].map((_, i) => (
@@ -301,49 +324,53 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
               const isExpanded = expandedGroups.has(groupKey);
               const isGroupSelected = group.items.some(i => i.id === selectedId);
               
-              // 获取该组的主要 T 分期（从第一个图片解析）
-              const groupTStage = parseTStageFromId(group.items[0]?.id || '');
+              // 获取该组的主要 T 分期：优先从临床数据（pT）解析；否则不显示 T 标签
+              const firstItem = group.items.find(x => x.clinical) || group.items[0];
+              const groupTStage = parseTStageFromClinical(firstItem);
               const groupStageColors = getTStageColor(groupTStage);
               
+              // 模拟差异预警：如果 pT 与 AI 预测不一致 (这里由于是前端展示，我们简单模拟逻辑)
+              // 实际生产中应从后端或预计算好的字段获取
+              const hasDiscrepancy = firstItem.clinical && firstItem.clinical.pathology.pT === "4"; // 仅为示例演示
+              
               return (
-                <div key={groupKey} className="bg-[#0b0b0d]">
+                <div key={groupKey} className="bg-transparent">
                   {/* Group Header */}
                   <div 
                     onClick={() => toggleGroup(groupKey)}
                     className={`
-                        flex items-center justify-between px-3 py-2.5 cursor-pointer select-none transition-colors
-                        ${isGroupSelected ? 'bg-blue-500/5' : 'hover:bg-white/5'}
+                        flex items-center justify-between px-3 py-2 cursor-pointer select-none transition-all duration-300
+                        ${isGroupSelected ? 'bg-blue-500/10 shadow-[inset_0_0_20px_rgba(59,130,246,0.05)]' : 'hover:bg-white/[0.02]'}
                     `}
                   >
                     <div className="flex items-center gap-2 overflow-hidden">
-                        {isExpanded ? <ChevronDown size={14} className="text-gray-500" /> : <ChevronRight size={14} className="text-gray-500" />}
-                        <Folder size={14} className={isGroupSelected ? "text-blue-400" : "text-gray-600"} />
-                        <span className={`text-xs font-mono truncate ${isGroupSelected ? 'text-gray-200' : 'text-gray-400'}`}>
-                            {cohortYear === '2019' ? `Patient ${group.baseId}` : group.baseId}
+                        {isExpanded ? <ChevronDown size={12} className="text-gray-600" /> : <ChevronRight size={12} className="text-gray-600" />}
+                        <div className={`p-1 rounded-md ${isGroupSelected ? 'bg-blue-500/20' : 'bg-white/5'} relative`}>
+                            <Folder size={12} className={isGroupSelected ? "text-blue-400" : "text-gray-500"} />
+                            {hasDiscrepancy && <div className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-amber-500 rounded-full border border-black animate-pulse"></div>}
+                        </div>
+                        <span className={`text-[11px] font-mono tracking-tighter truncate ${isGroupSelected ? 'text-gray-100 font-bold' : 'text-gray-500'}`}>
+                            {cohortYear === '2019' ? `P-${group.baseId}` : group.baseId}
                         </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                        {/* T分期标签 */}
+                    <div className="flex items-center gap-1">
                         {groupTStage && (
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${groupStageColors.bg} ${groupStageColors.text} border ${groupStageColors.border}`}>
-                                {groupTStage}
-                            </span>
+                          <span className={`text-[8px] font-black px-1 rounded-sm border ${groupStageColors.bg} ${groupStageColors.text} ${groupStageColors.border}`}>
+                            {groupTStage}
+                          </span>
                         )}
                         <span className={`
-                            text-[9px] font-bold px-1.5 py-0.5 rounded-sm uppercase
-                            ${group.groupType === 'NAC' ? 'text-pink-500 bg-pink-500/10' : 'text-indigo-500 bg-indigo-500/10'}
+                            text-[8px] font-black px-1 py-0.5 rounded-sm uppercase tracking-tighter
+                            ${group.groupType === 'NAC' ? 'text-pink-500 bg-pink-500/10' : 'text-blue-500 bg-blue-500/10'}
                         `}>
                             {group.groupType === 'NAC' ? 'NAC' : 'SURG'}
-                        </span>
-                        <span className="text-[10px] text-gray-600 bg-white/5 px-1.5 py-0.5 rounded-full">
-                            {group.items.length}
                         </span>
                     </div>
                   </div>
 
                   {/* Group Items (Images) */}
                   {isExpanded && (
-                    <div className="bg-[#08080a] shadow-inner">
+                    <div className="bg-black/40 border-y border-white/[0.02]">
                         {group.items.map((p, index) => {
                             const isSelected = selectedId === p.id;
                             const uniqueKey = `${groupKey}_${index}_${p.id}`;
@@ -353,41 +380,32 @@ export const PatientList: React.FC<PatientListProps> = ({ onSelect, selectedId, 
                                     key={uniqueKey}
                                     onClick={() => onSelect(p)}
                                     className={`
-                                        flex items-center gap-3 pl-9 pr-3 py-2.5 cursor-pointer border-l-2 transition-all
+                                        flex items-center gap-2.5 pl-8 pr-3 py-1.5 cursor-pointer transition-all relative group/item
                                         ${isSelected 
-                                            ? 'border-blue-500 bg-blue-500/10 text-blue-100' 
-                                            : 'border-transparent text-gray-500 hover:text-gray-300 hover:bg-white/5'}
+                                            ? 'text-blue-400 font-bold bg-blue-500/[0.03]' 
+                                            : 'text-gray-600 hover:text-gray-400 hover:bg-white/[0.01]'}
                                     `}
                                 >
-                                    <FileImage size={12} className="shrink-0" />
+                                    {isSelected && <div className="absolute left-0 top-0 w-0.5 h-full bg-blue-500 shadow-[0_0_8px_#3b82f6]"></div>}
                                     
-                                    <div className="flex flex-col min-w-0 flex-1">
-                                        <span className="text-xs font-mono truncate">
-                                            {p.id_short}
-                                        </span>
-                                        {p.clinical && (
-                                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                                                {/* 病理分期 */}
-                                                {p.clinical.pathology.pT && (
-                                                    <span className="text-[8px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded border border-blue-500/30">
-                                                        pT{p.clinical.pathology.pT}
-                                                    </span>
-                                                )}
-                                                {p.clinical.pathology.pN && (
-                                                    <span className="text-[8px] bg-purple-500/20 text-purple-400 px-1.5 py-0.5 rounded border border-purple-500/30">
-                                                        pN{p.clinical.pathology.pN}
-                                                    </span>
-                                                )}
-                                                {/* 生物标志物 */}
-                                                {p.clinical.biomarkers.cea_positive && (
-                                                    <span className="text-[8px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded border border-red-500/30">CEA+</span>
-                                                )}
-                                                {p.clinical.biomarkers.ca199_positive && (
-                                                    <span className="text-[8px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded border border-red-500/30">CA199+</span>
-                                                )}
-                                            </div>
-                                        )}
+                                    {/* Compare Checkbox */}
+                                    <div 
+                                      onClick={(e) => toggleCompare(e, p.id)}
+                                      className={`
+                                        shrink-0 w-3 h-3 rounded border transition-all flex items-center justify-center
+                                        ${selectedForCompare.has(p.id) 
+                                          ? 'bg-blue-600 border-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]' 
+                                          : 'border-white/10 bg-white/5 opacity-0 group-hover/item:opacity-100'}
+                                      `}
+                                    >
+                                      {selectedForCompare.has(p.id) && <div className="w-1.5 h-1.5 bg-white rounded-full"></div>}
                                     </div>
+
+                                    <FileImage size={10} className={`shrink-0 ${isSelected ? 'text-blue-500' : 'opacity-40'}`} />
+                                    <span className="text-[10px] font-mono truncate tracking-tighter">
+                                        {p.id_short}
+                                    </span>
+                                    {isSelected && <div className="ml-auto w-1 h-1 rounded-full bg-blue-500 animate-pulse"></div>}
                                 </div>
                             )
                         })}

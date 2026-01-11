@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { CohortYear, DatasetType, TreatmentType, getClinicalDataPath, getDatasetPaths } from '@/lib/config';
 import fs from 'fs';
+import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
-import { getDatasetPaths, DatasetType, CohortYear, TreatmentType, getClinicalDataPath } from '@/lib/config';
 
 // Video index cache
 let videoIndexCache: Record<string, any[]> | null = null;
@@ -9,17 +9,13 @@ let videoIndexLoadTime = 0;
 const VIDEO_INDEX_CACHE_TTL = 60000; // 1 minute
 
 function loadVideoIndex(): Record<string, any[]> {
-  const now = Date.now();
-  if (videoIndexCache && (now - videoIndexLoadTime) < VIDEO_INDEX_CACHE_TTL) {
-    return videoIndexCache;
-  }
-  
   const videoIndex: Record<string, any[]> = {};
   const videoDirs = [
     { path: path.join(process.cwd(), 'public/videos/direct_surgery'), treatment: 'direct_surgery', waterFilled: false },
     { path: path.join(process.cwd(), 'public/videos/direct_surgery/water_filled'), treatment: 'direct_surgery', waterFilled: true },
     { path: path.join(process.cwd(), 'public/videos/neoadjuvant'), treatment: 'neoadjuvant', waterFilled: false },
     { path: path.join(process.cwd(), 'public/videos/neoadjuvant/water_filled'), treatment: 'neoadjuvant', waterFilled: true },
+    { path: path.join(process.cwd(), 'public/videos/clinical_inference'), treatment: 'clinical_inference', waterFilled: false },
   ];
   
   for (const dir of videoDirs) {
@@ -27,24 +23,43 @@ function loadVideoIndex(): Record<string, any[]> {
     
     const files = fs.readdirSync(dir.path).filter(f => f.endsWith('.mp4'));
     for (const file of files) {
-      // Extract patient ID from filename: "1048931-1.mp4" -> "1048931"
-      const match = file.match(/^([A-Za-z]?\d+)/);
-      if (!match) continue;
+      // Extract patient ID: 
+      // "1048931-1.mp4" -> "1048931"
+      // "CLINICAL_Z0141756.mp4" -> "Z0141756"
+      // "CLINICAL_1436640-2.mp4" -> "1436640"
       
-      const patientId = match[1];
-      if (!videoIndex[patientId]) {
-        videoIndex[patientId] = [];
+      let patientId = "";
+      // Handle CLINICAL_ID format
+      if (file.startsWith('CLINICAL_')) {
+        const match = file.match(/CLINICAL_([A-Z0-9]+)/i);
+        if (match) patientId = match[1];
+      } else {
+        // Handle ID-X or ID format
+        const match = file.match(/^([A-Z0-9]+)/i);
+        if (match) patientId = match[1];
       }
       
-      const relativePath = dir.waterFilled 
+      if (!patientId) continue;
+      
+      // Ensure we only use the base ID if there's a dash or underscore
+      const basePatientId = patientId.split(/[-_]/)[0];
+      
+      if (!videoIndex[basePatientId]) {
+        videoIndex[basePatientId] = [];
+      }
+      
+      const relativePath = dir.path.includes('water_filled')
         ? `/videos/${dir.treatment}/water_filled/${file}`
         : `/videos/${dir.treatment}/${file}`;
       
-      videoIndex[patientId].push({
+      const isSegmented = file.toLowerCase().includes('segmented') || file.toLowerCase().includes('ultimate') || dir.treatment === 'clinical_inference';
+      
+      videoIndex[basePatientId].push({
         url: relativePath,
         filename: file,
         treatment: dir.treatment,
-        water_filled: dir.waterFilled
+        water_filled: dir.waterFilled,
+        is_segmented: isSegmented
       });
     }
   }
@@ -54,8 +69,6 @@ function loadVideoIndex(): Record<string, any[]> {
     videoIndex[patientId].sort((a, b) => a.filename.localeCompare(b.filename));
   }
   
-  videoIndexCache = videoIndex;
-  videoIndexLoadTime = now;
   return videoIndex;
 }
 

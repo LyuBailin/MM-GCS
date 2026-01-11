@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Maximize, ChevronLeft, ChevronRight, Droplets } from 'lucide-react';
 import { VideoInfo } from '@/types';
+import { ChevronLeft, ChevronRight, Droplets, Maximize, Pause, Play, SkipBack, SkipForward, Target, Volume2, VolumeX } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface VideoPlayerProps {
   videos: VideoInfo[];
@@ -207,14 +207,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videos, onClose, langu
               {language === 'zh' ? '喝水' : 'Water'}
             </span>
           )}
+          {currentVideo.is_segmented && (
+            <span className="flex items-center gap-1 text-[10px] font-bold text-indigo-400 bg-black/60 backdrop-blur-sm px-2 py-1 rounded border border-indigo-500/30 animate-pulse">
+              <Target size={10} />
+              {language === 'zh' ? '定位分割' : 'Segmented'}
+            </span>
+          )}
           <span className={`text-[10px] font-bold px-2 py-1 rounded border backdrop-blur-sm ${
             currentVideo.treatment === 'direct_surgery' 
               ? 'text-green-400 bg-green-500/10 border-green-500/30' 
-              : 'text-amber-400 bg-amber-500/10 border-amber-500/30'
+              : currentVideo.treatment === 'neoadjuvant'
+              ? 'text-amber-400 bg-amber-500/10 border-amber-500/30'
+              : 'text-blue-400 bg-blue-500/10 border-blue-500/30'
           }`}>
             {currentVideo.treatment === 'direct_surgery' 
               ? (language === 'zh' ? '直接手术' : 'Direct Surgery')
-              : (language === 'zh' ? '新辅助' : 'Neoadjuvant')
+              : currentVideo.treatment === 'neoadjuvant'
+              ? (language === 'zh' ? '新辅助' : 'Neoadjuvant')
+              : (language === 'zh' ? '临床推理' : 'Clinical Inference')
             }
           </span>
         </div>
@@ -243,13 +253,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videos, onClose, langu
               <button
                 key={video.url}
                 onClick={() => switchVideo(idx)}
-                className={`shrink-0 px-2.5 py-1 rounded text-[10px] font-medium transition-all ${
+                className={`shrink-0 px-2.5 py-1 rounded text-[10px] font-medium transition-all flex items-center gap-1.5 ${
                   idx === currentVideoIndex
                     ? 'bg-white text-black'
                     : 'bg-white/10 text-gray-400 hover:bg-white/20 hover:text-white'
                 }`}
               >
-                {video.filename.replace('.mp4', '')}
+                {video.is_segmented && <Target size={8} className={idx === currentVideoIndex ? 'text-indigo-600' : 'text-indigo-400'} />}
+                {video.filename.replace('.mp4', '').replace('_segmented', '')}
                 {video.water_filled && ' 💧'}
               </button>
             ))}

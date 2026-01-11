@@ -1,6 +1,11 @@
 import path from 'path';
 
 // Dataset Roots
+// NOTE: 2025 数据集目前在独立目录 Gastric_Cancer_Dataset_Cropped 下
+export const DATASET_2025_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_Cropped');
+export const DATASET_2025_CROPPED_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_Cropped');
+
+// Legacy / default roots (older naming)
 export const DATASET_ORIGINAL_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset');
 export const DATASET_CROPPED_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_Cropped');
 export const DATASET_2019_CROPPED_ROOT = path.resolve(process.cwd(), '../2019年直接手术/Cropped');
@@ -35,9 +40,8 @@ export function getDatasetPaths(dataset: DatasetType, cohortYear: CohortYear = '
       };
     }
     if (cohortYear === '2025') {
-      // 2025年NAC数据也在Gastric_Cancer_Dataset中，但文件名以Chemo_开头
-      // 或者需要检查是否有单独的NAC目录
-      const root = dataset === 'cropped' ? DATASET_CROPPED_ROOT : DATASET_ORIGINAL_ROOT;
+      // 2025 年 NAC / Surgery 都在 Gastric_Cancer_Dataset_2025 目录下（按文件名前缀区分 Chemo_/Surgery_）
+      const root = dataset === 'cropped' ? DATASET_2025_CROPPED_ROOT : DATASET_2025_ROOT;
       return {
         root,
         images: path.join(root, 'images'),
@@ -52,7 +56,7 @@ export function getDatasetPaths(dataset: DatasetType, cohortYear: CohortYear = '
   if (cohortYear === '2019') {
     const root = dataset === 'cropped'
       ? DATASET_2019_CROPPED_ROOT
-      : path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2019');
+      : path.resolve(process.cwd(), '../data/Gastric_Cancer_Dataset_2019');
     return {
       root,
       images: path.join(root, 'images'),
@@ -65,7 +69,7 @@ export function getDatasetPaths(dataset: DatasetType, cohortYear: CohortYear = '
   if (cohortYear === '2024') {
     const root = dataset === 'cropped'
       ? DATASET_2024_CROPPED_ROOT
-      : path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2024');
+      : path.resolve(process.cwd(), '../data/Gastric_Cancer_Dataset_2024');
     return {
       root,
       images: path.join(root, 'images'),
@@ -76,7 +80,7 @@ export function getDatasetPaths(dataset: DatasetType, cohortYear: CohortYear = '
   }
   
   // 2025年数据路径（默认）
-  const root = dataset === 'cropped' ? DATASET_CROPPED_ROOT : DATASET_ORIGINAL_ROOT;
+  const root = dataset === 'cropped' ? DATASET_2025_CROPPED_ROOT : DATASET_2025_ROOT;
   return {
     root,
     images: path.join(root, 'images'),

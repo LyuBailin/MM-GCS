@@ -1,32 +1,40 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Patient } from '@/types';
-import { Columns, Eye, Layers, Maximize2, RefreshCw, Ruler, Scan, Settings2, Undo2, XCircle, CircleDashed, ZoomIn, Minimize2, Brain, Grid2X2, ChevronLeft, ChevronRight, Video } from 'lucide-react';
-import { ExplainableAnalysis } from './ExplainableAnalysis';
-import { VideoPlayer } from './VideoPlayer';
 import { useSettings } from '@/contexts/SettingsContext';
-import { 
-  AnnotationBbox, 
-  calculateDetectionOverlayStyle, 
-  calculateDistanceCm, 
-  extractAnnotationBbox, 
-  ImageMetrics 
+import { exportImageForPublication } from '@/lib/export-utils';
+import {
+  AnnotationBbox,
+  calculateDetectionOverlayStyle,
+  calculateDistanceCm,
+  extractAnnotationBbox,
+  ImageMetrics
 } from '@/lib/image-utils';
 import { generatePeritumoralRingFromAnnotation } from '@/lib/morphology';
-import { OptimizedImage } from './OptimizedImage';
+import { Patient } from '@/types';
+import { Brain, ChevronLeft, ChevronRight, Columns, Eye, FileImage, Layers, LayoutGrid, Maximize2, Minimize2, RefreshCw, Ruler, Scan, Search, Undo2, Video, XCircle, ZoomIn } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ImageSkeleton } from './Skeleton';
+import { OptimizedImage } from './OptimizedImage';
+import { RetrievalDashboard } from './RetrievalDashboard';
+import { VideoPlayer } from './VideoPlayer';
 
 interface UltrasoundViewerProps {
   patient: Patient | null;
   siblingImages?: Patient[];
   onSelectSibling?: (patient: Patient) => void;
+  candidates?: Patient[];
+  onShowAnalysis?: () => void;
 }
 
-type ViewMode = 'original' | 'overlay' | 'heatmap' | 'split' | 'multi' | 'video';
+type ViewMode = 'original' | 'overlay' | 'heatmap' | 'split' | 'multi' | 'video' | 'retrieval';
 
-export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, siblingImages = [], onSelectSibling }) => {
+export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ 
+  patient, 
+  siblingImages = [], 
+  onSelectSibling, 
+  candidates = [],
+  onShowAnalysis 
+}) => {
   const { t, language } = useSettings();
   const containerRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<ViewMode>('original');
@@ -52,7 +60,6 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, sib
   const [annotationBbox, setAnnotationBbox] = useState<AnnotationBbox | null>(null);
   const [imageMetrics, setImageMetrics] = useState<ImageMetrics | null>(null);
   const [zoomToROI, setZoomToROI] = useState(false);
-  const [showExplainableAnalysis, setShowExplainableAnalysis] = useState(false);
   const imageWrapperRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
 
@@ -420,6 +427,7 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, sib
   };
 
   const getModeLabel = () => {
+      if (mode === 'retrieval') return language === 'zh' ? '相似病例检索' : 'CASE RETRIEVAL';
       if (mode === 'split') return 'SPLIT COMPARISON';
       if (mode === 'multi') return `MULTI-IMAGE (${siblingImages.length})`;
       if (mode === 'video') return `VIDEO (${patient?.video_urls?.length || 0})`;
@@ -447,6 +455,7 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, sib
       if (mode === 'original') return 'bg-blue-500 text-blue-500';
       if (mode === 'overlay') return 'bg-amber-500 text-amber-500';
       if (mode === 'split') return 'bg-purple-500 text-purple-500';
+      if (mode === 'retrieval') return 'bg-indigo-500 text-indigo-500';
       if (mode === 'video') return 'bg-rose-500 text-rose-500';
       return 'bg-red-500 text-red-500';
   }
@@ -459,34 +468,85 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, sib
   return (
     <div ref={containerRef} className="flex flex-col h-full w-full bg-black relative group select-none overflow-hidden medical-grid">
       
-      {/* Top Overlay */}
-      <div className="absolute top-0 left-0 w-full z-20 p-5 flex justify-between items-start bg-linear-to-b from-black/90 via-black/40 to-transparent pointer-events-none">
-        <div className="flex flex-col gap-1">
-           <div className="flex items-center gap-2.5">
-              <div className={`w-2 h-2 rounded-sm shadow-[0_0_8px_currentColor] transition-colors duration-500 ${getStatusColor()}`}></div>
-              <span className="text-xs font-bold text-gray-100 tracking-widest drop-shadow-md font-mono uppercase">
+      {/* Background Scanning Effect */}
+      <div className="absolute inset-0 pointer-events-none opacity-[0.03] z-0">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-from)_0%,_transparent_100%)] from-blue-500/20"></div>
+      </div>
+
+      {/* Clinical Dashboard Floating Overlay */}
+      {patient?.clinical && mode !== 'retrieval' && mode !== 'video' && (
+        <div className="absolute bottom-6 right-6 z-40 animate-in slide-in-from-bottom-4 duration-1000">
+           <div className="bg-[#0a0a0c]/80 backdrop-blur-xl border border-white/10 rounded-2xl p-4 shadow-2xl max-w-[280px] group/clin transition-all hover:max-w-[320px] hover:bg-[#0a0a0c]/95">
+              <div className="flex items-center justify-between mb-3">
+                 <div className="flex items-center gap-2">
+                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full shadow-[0_0_8px_#3b82f6]"></div>
+                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{language === 'zh' ? '关键临床指标' : 'CRITICAL CLINICAL'}</span>
+                 </div>
+                 <div className="text-[8px] font-black text-blue-500/60 uppercase font-mono tracking-tighter">Verified</div>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-3">
+                 <div className="bg-white/5 rounded-xl p-2.5 border border-white/5 transition-colors hover:bg-white/10">
+                    <div className="text-[8px] font-black text-gray-600 uppercase mb-1">CEA</div>
+                    <div className={`text-sm font-black font-mono ${patient.clinical.biomarkers.cea_positive ? 'text-red-400' : 'text-emerald-400'}`}>
+                      {patient.clinical.biomarkers.cea || '--'} <span className="text-[8px] opacity-60">ng/ml</span>
+                    </div>
+                 </div>
+                 <div className="bg-white/5 rounded-xl p-2.5 border border-white/5 transition-colors hover:bg-white/10">
+                    <div className="text-[8px] font-black text-gray-600 uppercase mb-1">Tumor Size</div>
+                    <div className="text-sm font-black font-mono text-gray-200">
+                      {patient.clinical.tumorSize.length}×{patient.clinical.tumorSize.thickness} <span className="text-[8px] opacity-60">cm</span>
+                    </div>
+                 </div>
+              </div>
+              
+              <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between">
+                 <div className="flex flex-col">
+                    <div className="text-[8px] font-black text-gray-600 uppercase tracking-tighter">{language === 'zh' ? '术前临床决策' : 'Clinical Verdict'}</div>
+                    <div className={`text-[10px] font-black mt-0.5 ${patient.clinical.biomarkers.cea_positive || patient.clinical.tumorSize.length > 5 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                      {patient.clinical.biomarkers.cea_positive || patient.clinical.tumorSize.length > 5 
+                        ? (language === 'zh' ? '⚠️ 提示高侵袭风险' : '⚠️ HIGH RISK') 
+                        : (language === 'zh' ? '✓ 常规风险评估' : '✓ STABLE')}
+                    </div>
+                 </div>
+                 <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shadow-inner">
+                    <Brain size={14} className="animate-pulse" />
+                 </div>
+              </div>
+           </div>
+        </div>
+      )}
+      <div className="absolute top-0 left-0 w-full z-20 p-6 flex justify-between items-start bg-linear-to-b from-black/95 via-black/40 to-transparent pointer-events-none">
+        <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-4 duration-700">
+           <div className="flex items-center gap-3">
+              <div className={`w-1.5 h-1.5 rounded-full shadow-[0_0_12px_currentColor] transition-colors duration-1000 ${getStatusColor()}`}></div>
+              <span className="text-[11px] font-black text-gray-100 tracking-[0.2em] drop-shadow-lg font-mono uppercase">
                 {getModeLabel()}
               </span>
            </div>
-           <span className="text-[10px] font-mono text-gray-400 ml-4 tracking-wide opacity-80">
-             PID: {patient.id}
-           </span>
+           <div className="flex items-center gap-3 ml-4 opacity-60">
+              <span className="text-[9px] font-mono text-gray-400 tracking-wider">
+                UID: {patient.id_short}
+              </span>
+              <div className="w-px h-2 bg-white/10"></div>
+              <span className="text-[9px] font-mono text-blue-500 uppercase tracking-tighter">
+                {language === 'zh' ? '实时渲染' : 'LIVE_RENDER'}
+              </span>
+           </div>
         </div>
         
-        <div className="flex flex-col items-end gap-1 opacity-70">
-           <div className="text-[10px] font-mono text-gray-300">MI: 0.9 TIS: 0.4</div>
-           <div className="text-[10px] font-mono text-gray-300">Gn: {Math.floor(brightness * 0.6)}dB</div>
-           <div className="text-[10px] font-mono text-gray-300">DR: {Math.floor(contrast * 0.8)}</div>
-           {detectionSummary ? (
-             <div className="text-[10px] font-mono text-emerald-300">
-               {t.viewer.detection_box}: {detectionSummary.widthCm}cm × {detectionSummary.heightCm}cm
-             </div>
-           ) : (
-             <div className="text-[10px] font-mono text-gray-500">{t.viewer.detection_missing}</div>
-           )}
-           {zoomToROI && (
-             <div className="text-[10px] font-mono text-cyan-400 animate-pulse">
-               {language === 'zh' ? '🔍 ROI 放大模式' : '🔍 ROI ZOOM MODE'}
+        <div className="flex flex-col items-end gap-1.5 animate-in slide-in-from-top-4 duration-700">
+           <div className="flex gap-3 text-[9px] font-mono text-gray-400 uppercase tracking-tighter">
+              <span>MI: 0.9</span>
+              <span>TIS: 0.4</span>
+           </div>
+           <div className="flex gap-2 text-[10px] font-black font-mono text-blue-400/80 uppercase">
+              <span>Gn: {Math.floor(brightness * 0.6)}dB</span>
+              <span>DR: {Math.floor(contrast * 0.8)}</span>
+           </div>
+           {detectionSummary && (
+             <div className="px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded text-[9px] font-black text-emerald-400 font-mono tracking-widest mt-1">
+               ROI: {detectionSummary.widthCm}x{detectionSummary.heightCm}cm
              </div>
            )}
         </div>
@@ -568,7 +628,12 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, sib
         )}
         
         {/* Image Container */}
-        {mode === 'video' ? (
+        {mode === 'retrieval' ? (
+          /* Retrieval Mode */
+          <div className="w-full h-full">
+            <RetrievalDashboard patient={patient} language={language} candidates={candidates} />
+          </div>
+        ) : mode === 'video' ? (
           /* Video Mode */
           <div className="w-full h-full">
             <VideoPlayer 
@@ -722,6 +787,7 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, sib
           >
             <div
               ref={imageWrapperRef}
+              id="publication-export-area"
               className="relative"
               style={{
                 transform: `scale(${scale}) translate(${position.x / scale}px, ${position.y / scale}px)`,
@@ -934,159 +1000,172 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({ patient, sib
         </div>
       </div>
 
-      {/* Toolbar - Compact Design */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 transition-opacity duration-300 opacity-0 group-hover:opacity-100">
-        <div className="flex items-center gap-1.5">
+      {/* Toolbar - Pro Research Design */}
+      <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30 transition-all duration-700 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0">
+        <div className="flex items-center gap-2 p-1.5 bg-[#0a0a0c]/80 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_20px_80px_rgba(0,0,0,0.8),0_0_1px_rgba(255,255,255,0.1)] hover:border-white/20 transition-all duration-500">
           
-          {/* View Mode Group */}
-          <div className="bg-black/70 backdrop-blur-md border border-white/10 rounded-lg px-1 py-0.5 flex items-center gap-0.5">
-          <button
-            onClick={() => setMode('original')}
-              className={`p-1.5 rounded-md transition-all ${
-                mode === 'original' ? 'bg-white/20 text-white' : 'text-gray-500 hover:text-white hover:bg-white/10'
-            }`}
-              title={t.viewer.source}
-          >
-              <Eye size={14} />
-          </button>
-          <button
-            onClick={() => setMode('overlay')}
-              className={`p-1.5 rounded-md transition-all ${
-                mode === 'overlay' ? 'bg-amber-500/30 text-amber-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
-            }`}
-              title={t.viewer.seg}
-          >
-              <Layers size={14} />
-          </button>
+          {/* View Mode Group - Iridescent Background */}
+          <div className="flex items-center gap-1 px-1 border-r border-white/5 relative">
+            <button
+              onClick={() => setMode('original')}
+                className={`p-2 rounded-xl transition-all relative group/btn ${
+                  mode === 'original' 
+                  ? 'text-blue-400' 
+                  : 'text-gray-500 hover:text-gray-300'
+              }`}
+                title={t.viewer.source}
+            >
+                <div className={`absolute inset-0 bg-blue-500/10 rounded-xl blur-md transition-opacity duration-500 ${mode === 'original' ? 'opacity-100' : 'opacity-0'}`}></div>
+                <Eye size={16} className="relative z-10" />
+            </button>
+            <button
+              onClick={() => setMode('overlay')}
+                className={`p-2 rounded-xl transition-all relative group/btn ${
+                  mode === 'overlay' 
+                  ? 'text-amber-400' 
+                  : 'text-gray-500 hover:text-gray-300'
+              }`}
+                title={t.viewer.seg}
+            >
+                <div className={`absolute inset-0 bg-amber-500/10 rounded-xl blur-md transition-opacity duration-500 ${mode === 'overlay' ? 'opacity-100' : 'opacity-0'}`}></div>
+                <Layers size={16} className="relative z-10" />
+            </button>
             <button
               onClick={() => setMode('split')}
-              className={`p-1.5 rounded-md transition-all ${
-                mode === 'split' ? 'bg-purple-500/30 text-purple-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
+              className={`p-2 rounded-xl transition-all relative group/btn ${
+                mode === 'split' 
+                ? 'text-purple-400' 
+                : 'text-gray-500 hover:text-gray-300'
               }`}
               title={t.viewer.contrast}
             >
-              <Columns size={14} />
+              <div className={`absolute inset-0 bg-purple-500/10 rounded-xl blur-md transition-opacity duration-500 ${mode === 'split' ? 'opacity-100' : 'opacity-0'}`}></div>
+              <Columns size={16} className="relative z-10" />
             </button>
-            {siblingImages.length > 1 && (
-              <button
-                onClick={() => setMode(mode === 'multi' ? 'original' : 'multi')}
-                className={`p-1.5 rounded-md transition-all relative ${
-                  mode === 'multi' ? 'bg-blue-500/30 text-blue-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
-                }`}
-                title={language === 'zh' ? `${siblingImages.length} 张图片` : `${siblingImages.length} images`}
-              >
-                <Grid2X2 size={14} />
-                <span className="absolute -top-1 -right-1 text-[8px] bg-blue-500 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center font-bold">
-                  {siblingImages.length}
-                </span>
-              </button>
-            )}
+            <button
+              onClick={() => setMode('multi')}
+              className={`p-2 rounded-xl transition-all relative group/btn ${
+                mode === 'multi' 
+                ? 'text-cyan-400' 
+                : 'text-gray-500 hover:text-gray-300'
+              }`}
+              title={language === 'zh' ? '多图平铺' : 'Grid View'}
+            >
+              <div className={`absolute inset-0 bg-cyan-500/10 rounded-xl blur-md transition-opacity duration-500 ${mode === 'multi' ? 'opacity-100' : 'opacity-0'}`}></div>
+              <LayoutGrid size={16} className="relative z-10" />
+            </button>
+            <button
+              onClick={() => setMode('retrieval')}
+              className={`p-2 rounded-xl transition-all relative group/btn ${
+                mode === 'retrieval' 
+                ? 'text-indigo-400' 
+                : 'text-gray-500 hover:text-gray-300'
+              }`}
+              title={language === 'zh' ? '相似病例检索 (RAG)' : 'Case Retrieval (RAG)'}
+            >
+              <div className={`absolute inset-0 bg-indigo-500/10 rounded-xl blur-md transition-opacity duration-500 ${mode === 'retrieval' ? 'opacity-100' : 'opacity-0'}`}></div>
+              <Search size={16} className="relative z-10" />
+            </button>
             {patient?.video_urls && patient.video_urls.length > 0 && (
               <button
-                onClick={() => setMode(mode === 'video' ? 'original' : 'video')}
-                className={`p-1.5 rounded-md transition-all relative ${
-                  mode === 'video' ? 'bg-rose-500/30 text-rose-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
+                onClick={() => setMode('video')}
+                className={`p-2 rounded-xl transition-all relative group/btn ${
+                  mode === 'video' 
+                  ? 'text-rose-400' 
+                  : 'text-gray-500 hover:text-gray-300'
                 }`}
-                title={language === 'zh' ? `${patient.video_urls.length} 个视频` : `${patient.video_urls.length} videos`}
+                title={language === 'zh' ? '动态视频分析' : 'Dynamic Video Analysis'}
               >
-                <Video size={14} />
-                <span className="absolute -top-1 -right-1 text-[8px] bg-rose-500 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center font-bold">
-                  {patient.video_urls.length}
-                </span>
+                <div className={`absolute inset-0 bg-rose-500/10 rounded-xl blur-md transition-opacity duration-500 ${mode === 'video' ? 'opacity-100' : 'opacity-0'}`}></div>
+                <Video size={16} className="relative z-10" />
               </button>
             )}
-          </div>
-
-          {/* Overlay & ROI Group */}
-          <div className="bg-black/70 backdrop-blur-md border border-white/10 rounded-lg px-1 py-0.5 flex items-center gap-0.5">
-          <button
-            onClick={() => annotationBbox && setShowDetectionBox(prev => !prev)}
-            disabled={!annotationBbox}
-              className={`p-1.5 rounded-md transition-all ${
-                !annotationBbox ? 'opacity-30 cursor-not-allowed text-gray-600' :
-                showDetectionBox ? 'bg-emerald-500/30 text-emerald-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
-              }`}
-              title={t.viewer.detect}
-          >
-              <Scan size={14} />
-          </button>
-          <button
-              onClick={() => setShowRing(prev => !prev)}
-              disabled={!patient.json_url}
-              className={`p-1.5 rounded-md transition-all ${
-                !patient.json_url ? 'opacity-30 cursor-not-allowed text-gray-600' :
-                showRing ? 'bg-orange-500/30 text-orange-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
-            }`}
-              title={language === 'zh' ? '瘤周环' : 'Peritumoral'}
-          >
-              <CircleDashed size={14} />
-          </button>
-          <button
-              onClick={toggleZoomToROI}
-              disabled={!annotationBbox}
-              className={`p-1.5 rounded-md transition-all ${
-                !annotationBbox ? 'opacity-30 cursor-not-allowed text-gray-600' :
-                zoomToROI ? 'bg-cyan-500/30 text-cyan-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
-            }`}
-              title="ROI Zoom"
-            >
-              {zoomToROI ? <Minimize2 size={14} /> : <ZoomIn size={14} />}
-          </button>
           </div>
 
           {/* Tools Group */}
-          <div className="bg-black/70 backdrop-blur-md border border-white/10 rounded-lg px-1 py-0.5 flex items-center gap-0.5">
+          <div className="flex items-center gap-1 px-1 border-r border-white/5">
+            <button
+              onClick={() => annotationBbox && setShowDetectionBox(prev => !prev)}
+              disabled={!annotationBbox}
+                className={`p-2 rounded-xl transition-all relative group/btn ${
+                  !annotationBbox ? 'opacity-20 cursor-not-allowed' :
+                  showDetectionBox ? 'text-emerald-400' : 'text-gray-500 hover:text-gray-300'
+                }`}
+                title={t.viewer.detect}
+            >
+                <div className={`absolute inset-0 bg-emerald-500/10 rounded-xl blur-md transition-opacity duration-500 ${showDetectionBox ? 'opacity-100' : 'opacity-0'}`}></div>
+                <Scan size={16} className="relative z-10" />
+            </button>
+            <button
+                onClick={toggleZoomToROI}
+                disabled={!annotationBbox}
+                className={`p-2 rounded-xl transition-all relative group/btn ${
+                  !annotationBbox ? 'opacity-20 cursor-not-allowed' :
+                  zoomToROI ? 'text-cyan-400' : 'text-gray-500 hover:text-gray-300'
+              }`}
+                title="ROI Zoom"
+              >
+                <div className={`absolute inset-0 bg-cyan-500/10 rounded-xl blur-md transition-opacity duration-500 ${zoomToROI ? 'opacity-100' : 'opacity-0'}`}></div>
+                {zoomToROI ? <Minimize2 size={16} className="relative z-10" /> : <ZoomIn size={16} className="relative z-10" />}
+            </button>
             <button 
               onClick={() => setIsMeasuring(!isMeasuring)}
-              className={`p-1.5 rounded-md transition-all ${
-                isMeasuring ? 'bg-amber-500/30 text-amber-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
+              className={`p-2 rounded-xl transition-all relative group/btn ${
+                isMeasuring ? 'text-amber-400' : 'text-gray-500 hover:text-gray-300'
               }`}
               title={language === 'zh' ? '测量' : 'Measure'}
             >
-              <Ruler size={14} />
+              <div className={`absolute inset-0 bg-amber-500/10 rounded-xl blur-md transition-opacity duration-500 ${isMeasuring ? 'opacity-100' : 'opacity-0'}`}></div>
+              <Ruler size={16} className="relative z-10" />
             </button>
-          <button 
-            onClick={() => setShowControls(!showControls)}
-              className={`p-1.5 rounded-md transition-all ${
-                showControls ? 'bg-blue-500/30 text-blue-400' : 'text-gray-500 hover:text-white hover:bg-white/10'
-              }`}
-              title={language === 'zh' ? '调节' : 'Adjust'}
-          >
-             <Settings2 size={14} />
-          </button>
           </div>
           
-          {/* Analysis Button - Highlighted */}
+          {/* Analysis Button - Enhanced Glow */}
           <button 
-            onClick={() => setShowExplainableAnalysis(true)}
+            onClick={() => onShowAnalysis?.()}
             disabled={!patient.json_url}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-2 rounded-xl transition-all flex items-center justify-center relative overflow-hidden group/analysis ${
               patient.json_url
-                ? 'bg-emerald-500 text-white hover:bg-emerald-400 shadow-lg shadow-emerald-500/20'
+                ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.4)] hover:shadow-[0_0_30px_rgba(16,185,129,0.6)] hover:scale-[1.02]'
                 : 'bg-gray-800 text-gray-600 cursor-not-allowed'
             }`}
+            title={language === 'zh' ? '智能分析' : 'AI Analysis'}
           >
-            <Brain size={14} />
-            <span>{language === 'zh' ? '分析' : 'AI'}</span>
+            <div className="absolute inset-0 bg-linear-to-tr from-white/0 via-white/20 to-white/0 -translate-x-full group-hover/analysis:animate-shimmer"></div>
+            <Brain size={16} className="relative z-10" />
           </button>
 
-          {/* Fullscreen */}
-          <button 
-            onClick={toggleFullscreen}
-            className="p-1.5 bg-black/70 backdrop-blur-md border border-white/10 rounded-lg text-gray-500 hover:text-white hover:bg-white/10 transition-all"
-            title={language === 'zh' ? '全屏' : 'Fullscreen'}
-          >
-             <Maximize2 size={14} />
-          </button>
+          <div className="w-px h-6 bg-white/5 mx-1"></div>
+
+          {/* Export & Utility Group */}
+          <div className="flex items-center gap-1">
+            <button 
+              onClick={async () => {
+                if (!patient) return;
+                try {
+                  toast.loading(language === 'zh' ? '正在导出科研图片...' : 'Exporting publication image...', { id: 'export-pub' });
+                  await exportImageForPublication('publication-export-area', patient, { scale: 4 });
+                  toast.success(language === 'zh' ? '导出成功' : 'Export successful', { id: 'export-pub' });
+                } catch (e) {
+                  toast.error(language === 'zh' ? '导出失败' : 'Export failed', { id: 'export-pub' });
+                }
+              }}
+              className="p-2 text-gray-500 hover:text-blue-400 hover:bg-blue-500/10 rounded-xl transition-all"
+              title={language === 'zh' ? '导出科研图片' : 'Export for Publication'}
+            >
+               <FileImage size={16} />
+            </button>
+
+            <button 
+              onClick={toggleFullscreen}
+              className="p-2 text-gray-500 hover:text-white hover:bg-white/10 rounded-xl transition-all"
+              title={language === 'zh' ? '全屏' : 'Fullscreen'}
+            >
+               <Maximize2 size={16} />
+            </button>
+          </div>
         </div>
       </div>
-
-      {/* Explainable Analysis Modal */}
-      <ExplainableAnalysis
-        patient={patient}
-        isOpen={showExplainableAnalysis}
-        onClose={() => setShowExplainableAnalysis(false)}
-      />
     </div>
   );
 };

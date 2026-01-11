@@ -212,3 +212,54 @@ export function exportSinglePatientToCSV(
   exportDataToCSV([{ patient, conceptState, diagnosis }], filename || `patient_${patient.id}_${Date.now()}.csv`);
 }
 
+/**
+ * 导出高清科研图片用于论文发表 (Publication Quality Export)
+ */
+export async function exportImageForPublication(
+  elementId: string,
+  patient: Patient,
+  options: {
+    includeMetadata?: boolean;
+    scale?: number;
+    filename?: string;
+  } = {}
+): Promise<void> {
+  const element = document.getElementById(elementId);
+  if (!element) throw new Error('Export element not found');
+
+  const { includeMetadata = true, scale = 4, filename = `pub_${patient.id_short}_${Date.now()}.png` } = options;
+
+  try {
+    const canvas = await html2canvas(element, {
+      scale: scale,
+      useCORS: true,
+      backgroundColor: '#000000',
+      logging: false,
+    });
+
+    if (includeMetadata) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        // Add research watermark / metadata
+        ctx.font = `${12 * scale}px monospace`;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        ctx.textAlign = 'right';
+        ctx.fillText(`PID: ${patient.id_short} | MM-GCS Research Tool`, canvas.width - 20 * scale, canvas.height - 20 * scale);
+        
+        // Add scale or timestamp if needed
+        ctx.textAlign = 'left';
+        ctx.fillText(new Date().toISOString().split('T')[0], 20 * scale, canvas.height - 20 * scale);
+      }
+    }
+
+    const dataUrl = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = filename;
+    link.click();
+  } catch (error) {
+    console.error('Publication export failed:', error);
+    throw error;
+  }
+}
+

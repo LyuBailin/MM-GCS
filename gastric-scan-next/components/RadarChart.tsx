@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface RadarChartProps {
-  data: number[]; // [c1, c2, c3, c4] values 0-100
+  data: number[]; // values 0-100
   labels: string[];
   color?: string;
 }
@@ -10,7 +10,8 @@ export const RadarChart: React.FC<RadarChartProps> = React.memo(({ data, labels,
   const size = 180;
   const center = size / 2;
   const radius = 60;
-  const angleStep = (Math.PI * 2) / 4;
+  const numPoints = data.length;
+  const angleStep = (Math.PI * 2) / numPoints;
 
   // Calculate points
   const getPoint = (value: number, index: number) => {
@@ -18,62 +19,108 @@ export const RadarChart: React.FC<RadarChartProps> = React.memo(({ data, labels,
     const r = (value / 100) * radius;
     const x = center + r * Math.cos(angle);
     const y = center + r * Math.sin(angle);
-    return `${x},${y}`;
+    return { x, y, angle };
   };
 
-  const polyPoints = data.map((v, i) => getPoint(v, i)).join(' ');
+  const polyPoints = data.map((v, i) => {
+    const p = getPoint(v, i);
+    return `${p.x},${p.y}`;
+  }).join(' ');
   
   // Background Grid
   const levels = [25, 50, 75, 100];
 
   return (
-    <div className="flex justify-center items-center py-4 relative select-none">
+    <div className="flex justify-center items-center py-2 relative select-none">
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="overflow-visible">
-        {/* Grid Circles */}
-        {levels.map((l) => (
-          <circle
-            key={l}
-            cx={center}
-            cy={center}
-            r={(l / 100) * radius}
-            fill="none"
-            stroke="#333"
-            strokeWidth="1"
-            strokeDasharray="2 2"
-          />
-        ))}
+        {/* Grid Circles/Polygons */}
+        {levels.map((l) => {
+          const r = (l / 100) * radius;
+          const points = Array.from({ length: numPoints }).map((_, i) => {
+            const angle = i * angleStep - Math.PI / 2;
+            return `${center + r * Math.cos(angle)},${center + r * Math.sin(angle)}`;
+          }).join(' ');
+          
+          return (
+            <polygon
+              key={l}
+              points={points}
+              fill="none"
+              stroke="#222"
+              strokeWidth="1"
+              strokeDasharray={l === 100 ? "0" : "2 2"}
+            />
+          );
+        })}
         
         {/* Axes */}
-        {[0, 1, 2, 3].map((i) => {
-            const p = getPoint(100, i).split(',');
-            return <line key={i} x1={center} y1={center} x2={p[0]} y2={p[1]} stroke="#333" strokeWidth="1" />
+        {Array.from({ length: numPoints }).map((_, i) => {
+            const p = getPoint(100, i);
+            return (
+              <line 
+                key={i} 
+                x1={center} y1={center} 
+                x2={p.x} y2={p.y} 
+                stroke="#222" 
+                strokeWidth="1" 
+              />
+            );
         })}
 
         {/* Data Polygon */}
         <polygon
           points={polyPoints}
           fill={color}
-          fillOpacity="0.2"
+          fillOpacity="0.25"
           stroke={color}
           strokeWidth="2"
-          className="drop-shadow-[0_0_10px_currentColor] transition-all duration-500 ease-out"
+          className="drop-shadow-[0_0_15px_currentColor] transition-all duration-700 ease-out"
         />
         
         {/* Data Points */}
         {data.map((v, i) => {
-           const [x, y] = getPoint(v, i).split(',');
-           return <circle key={i} cx={x} cy={y} r="3" fill="#000" stroke={color} strokeWidth="2" className="transition-all duration-500" />
+           const p = getPoint(v, i);
+           return (
+             <circle 
+               key={i} 
+               cx={p.x} cy={p.y} r="2.5" 
+               fill="#000" stroke={color} strokeWidth="1.5" 
+               className="transition-all duration-700" 
+             />
+           );
         })}
 
-        {/* Labels */}
-        <text x={center} y={center - radius - 12} textAnchor="middle" fill="#888" fontSize="9" fontFamily="monospace" fontWeight="bold">{labels[0]}</text>
-        <text x={center + radius + 8} y={center} textAnchor="start" fill="#888" fontSize="9" fontFamily="monospace" fontWeight="bold">{labels[1]}</text>
-        <text x={center} y={center + radius + 12} textAnchor="middle" fill="#888" fontSize="9" fontFamily="monospace" fontWeight="bold">{labels[2]}</text>
-        <text x={center - radius - 8} y={center} textAnchor="end" fill="#888" fontSize="9" fontFamily="monospace" fontWeight="bold">{labels[3]}</text>
+        {/* Labels - Circular Placement */}
+        {labels.map((label, i) => {
+          const p = getPoint(100, i);
+          const labelRadius = radius + 15;
+          const lx = center + labelRadius * Math.cos(p.angle);
+          const ly = center + labelRadius * Math.sin(p.angle);
+          
+          // Adjust text alignment based on position
+          let textAnchor = "middle";
+          if (Math.cos(p.angle) > 0.1) textAnchor = "start";
+          else if (Math.cos(p.angle) < -0.1) textAnchor = "end";
+
+          return (
+            <text 
+              key={i}
+              x={lx} y={ly} 
+              textAnchor={textAnchor} 
+              fill="#555" 
+              fontSize="8" 
+              fontFamily="monospace" 
+              fontWeight="black"
+              className="uppercase tracking-tighter"
+              dominantBaseline="middle"
+            >
+              {label}
+            </text>
+          );
+        })}
       </svg>
     </div>
   );
 });
 
 RadarChart.displayName = 'RadarChart';
-
