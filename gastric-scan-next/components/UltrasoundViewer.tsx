@@ -503,8 +503,8 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({
               <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between">
                  <div className="flex flex-col">
                     <div className="text-[8px] font-black text-gray-600 uppercase tracking-tighter">{language === 'zh' ? '术前临床决策' : 'Clinical Verdict'}</div>
-                    <div className={`text-[10px] font-black mt-0.5 ${patient.clinical.biomarkers.cea_positive || patient.clinical.tumorSize.length > 5 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                      {patient.clinical.biomarkers.cea_positive || patient.clinical.tumorSize.length > 5 
+                    <div className={`text-[10px] font-black mt-0.5 ${patient.clinical.biomarkers.cea_positive || (patient.clinical.tumorSize?.length ?? 0) > 5 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                      {patient.clinical.biomarkers.cea_positive || (patient.clinical.tumorSize?.length ?? 0) > 5 
                         ? (language === 'zh' ? '⚠️ 提示高侵袭风险' : '⚠️ HIGH RISK') 
                         : (language === 'zh' ? '✓ 常规风险评估' : '✓ STABLE')}
                     </div>

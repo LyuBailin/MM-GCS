@@ -12,6 +12,7 @@ Gastric_Cancer_Dataset_Cropped/
 放化疗/
 直接手术/
 胃癌勾画新辅助治疗/
+node_modules/
 splits/
 *.xlsx
 *.nii

@@ -62,6 +62,7 @@ function mapPathologyToN(pN: string): string {
 function calculateStatisticsBatch(
   patients: Patient[],
   conceptStates: Map<string, ConceptState>,
+  language: 'zh' | 'en' = 'zh',
   batchSize: number = 100
 ): StatisticsData {
   const tStageCounts: Record<string, number> = {};
@@ -86,7 +87,7 @@ function calculateStatisticsBatch(
         conceptState = getConceptStateFromPatient(patient);
       }
 
-      const diagnosis = calculateDiagnosis(conceptState);
+      const diagnosis = calculateDiagnosis(conceptState, patient, language);
       processedCount++;
       
       // Actual Pathology Data from Excel (the source of truth)
@@ -203,7 +204,7 @@ export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ patients, conc
     
     // 使用 requestIdleCallback 或 setTimeout 分批计算
     const calculateAsync = () => {
-      const result = calculateStatisticsBatch(patients, conceptStates, 50);
+      const result = calculateStatisticsBatch(patients, conceptStates, language, 50);
       setStatistics(result);
       setIsCalculating(false);
     };
@@ -214,7 +215,7 @@ export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ patients, conc
     } else {
       calculateAsync();
     }
-  }, [patients, conceptStates, useGlobalStats]);
+  }, [patients, conceptStates, useGlobalStats, language]);
 
   // 准备图表数据
   const tStageChartData = useMemo(() => {

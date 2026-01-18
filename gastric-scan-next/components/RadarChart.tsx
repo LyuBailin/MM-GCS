@@ -98,7 +98,8 @@ export const RadarChart: React.FC<RadarChartProps> = React.memo(({ data, labels,
           const ly = center + labelRadius * Math.sin(p.angle);
           
           // Adjust text alignment based on position
-          let textAnchor = "middle";
+          // let textAnchor = "middle";
+          let textAnchor: "end" | "start" | "inherit" | "middle" | undefined = "middle";
           if (Math.cos(p.angle) > 0.1) textAnchor = "start";
           else if (Math.cos(p.angle) < -0.1) textAnchor = "end";
 
