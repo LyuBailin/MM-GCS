@@ -38,14 +38,14 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({
   isOpen,
   onToggle,
 }) => {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const [filters, setFilters] = useState<FilterOptions>(DEFAULT_FILTERS);
 
   const applyFilters = (newFilters: FilterOptions) => {
     const filtered = patients.filter(patient => {
       // 获取患者的概念状态并计算诊断
       const conceptState = getConceptStateFromPatient(patient);
-      const diagnosis = calculateDiagnosis(conceptState);
+      const diagnosis = calculateDiagnosis(conceptState, patient, language);
 
       // T分期过滤
       if (newFilters.tStage.length > 0 && !newFilters.tStage.includes(diagnosis.tStage)) {
