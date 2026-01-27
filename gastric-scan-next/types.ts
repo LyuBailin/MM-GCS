@@ -1,3 +1,12 @@
+// Strict literal types for staging
+export type TStage = 'T1' | 'T2' | 'T3' | 'T4a' | 'T4b' | 'T1/T2' | 'T4';
+export type NStage = 'N0' | 'N1' | 'N2' | 'N3a' | 'N3b' | 'N3';
+export type MStage = 'M0' | 'M1';
+export type RiskLevel = 'low' | 'medium' | 'high';
+export type Urgency = 'routine' | 'priority' | 'urgent';
+export type Discrepancy = 'none' | 'minor' | 'major';
+export type Impact = 'positive' | 'negative' | 'neutral';
+
 export interface ConceptState {
   c1: number; // Ki-67 proliferation index surrogate (0-100)
   c2: number; // CPS (combined positive score) surrogate (0-100)

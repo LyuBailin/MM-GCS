@@ -3,11 +3,11 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { Patient } from '@/types';
 import { useSettings } from '@/contexts/SettingsContext';
-import { 
-  Activity, 
-  AlertTriangle, 
-  CheckCircle, 
-  Loader2, 
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle,
+  Loader2,
   X,
   TrendingUp,
   Shield,
@@ -21,6 +21,7 @@ import {
   Circle
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
+import { OptimizedImage } from '@/components/OptimizedImage';
 
 interface ExplainableAnalysisProps {
   patient: Patient | null;
@@ -434,7 +435,7 @@ export const ExplainableAnalysis: React.FC<ExplainableAnalysisProps> = ({
                   </div>
                   <div className="p-4">
                     {result.visualization_base64 && (
-                      <img 
+                      <OptimizedImage
                         src={`data:image/png;base64,${result.visualization_base64}`}
                         alt="Analysis Visualization"
                         className="w-full h-auto rounded-xl"

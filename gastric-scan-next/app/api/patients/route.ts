@@ -1,11 +1,12 @@
 import { CohortYear, DatasetType, TreatmentType, getClinicalDataPath, getDatasetPaths } from '@/lib/config';
+import { safeValidatePatientsArray } from '@/lib/schemas';
 import fs from 'fs';
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 
 // Video index cache
-let videoIndexCache: Record<string, any[]> | null = null;
-let videoIndexLoadTime = 0;
+const videoIndexCache: Record<string, any[]> | null = null;
+const videoIndexLoadTime = 0;
 const VIDEO_INDEX_CACHE_TTL = 60000; // 1 minute
 
 function loadVideoIndex(): Record<string, any[]> {
@@ -123,9 +124,9 @@ export async function GET(request: NextRequest) {
     }
 
     // Get lists of available overlay files to validate URLs
-    let availableOverlays = new Set<string>();
-    let availableTransparentOverlays = new Set<string>();
-    let availableAnnotations = new Set<string>();
+    const availableOverlays = new Set<string>();
+    const availableTransparentOverlays = new Set<string>();
+    const availableAnnotations = new Set<string>();
 
     try {
         if (fs.existsSync(paths.overlays)) {
@@ -213,7 +214,7 @@ export async function GET(request: NextRequest) {
       
       // Determine overlay filenames
       // Try exact case replacement first
-      let overlayFilename = filename.replace(".jpg", "_overlay.jpg");
+      const overlayFilename = filename.replace(".jpg", "_overlay.jpg");
       // If not found, try case-insensitive replacement if needed, or just stick to standard naming convention
       
       const encodedOverlayFilename = encodeURIComponent(overlayFilename);
@@ -249,13 +250,21 @@ export async function GET(request: NextRequest) {
       // 1. Clinical data presence
       const hasClinicalA = !!a.clinical;
       const hasClinicalB = !!b.clinical;
-      
+
       if (hasClinicalA && !hasClinicalB) return -1;
       if (!hasClinicalA && hasClinicalB) return 1;
-      
+
       // 2. Sort by ID
       return a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' });
     });
+
+    // 验证数据格式是否正确（开发环境）
+    if (process.env.NODE_ENV === 'development') {
+      const validatedPatients = safeValidatePatientsArray(patients);
+      if (!validatedPatients) {
+        console.warn('Patient data validation failed, but returning anyway');
+      }
+    }
 
     return NextResponse.json(patients);
   } catch (error) {

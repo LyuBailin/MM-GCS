@@ -39,6 +39,16 @@ export const OptimizedImage = forwardRef<HTMLImageElement, OptimizedImageProps>(
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
 
+  // 处理空 URL 或无效 URL
+  if (!src || src.trim() === '') {
+    if (silentError) return null;
+    return (
+      <div className={`bg-gray-900/50 flex items-center justify-center ${className}`} style={style}>
+        <span className="text-xs text-gray-500">No image</span>
+      </div>
+    );
+  }
+
   // 处理图片加载完成
   const handleLoad = () => {
     setIsLoading(false);
