@@ -3,7 +3,7 @@
 import { useSettings } from '@/contexts/SettingsContext';
 import { calculateDiagnosis } from '@/lib/diagnosis';
 import { getConceptStateFromPatient } from '@/lib/patient-utils';
-import { ConceptState, Patient } from '@/types';
+import { ConceptState, Patient, TStage, NStage } from '@/types';
 import { Activity, BarChart2, ChevronRight, Info, Loader2, Microscope, ShieldAlert, Target, TrendingUp, X } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -38,24 +38,28 @@ const COLORS = {
 };
 
 // Helper to map pathology string to chart stages
-function mapPathologyToT(pT: string): string {
-  if (!pT) return 'Unknown';
+function mapPathologyToT(pT: string): TStage {
+  if (!pT) return 'T1/T2'; // Default fallback
   const clean = pT.toLowerCase().replace('pt', '').trim();
   if (clean === '1' || clean === '2' || clean === '1/2') return 'T1/T2';
   if (clean === '3') return 'T3';
   if (clean === '4' || clean === '4a') return 'T4a';
   if (clean === '4b') return 'T4b';
-  return clean.startsWith('t') ? clean.toUpperCase() : `T${clean.toUpperCase()}`;
+  if (clean === '1a' || clean === '1b') return 'T1';
+  if (clean === '2a' || clean === '2b') return 'T2';
+  // Fallback for any unrecognized format
+  return 'T1/T2';
 }
 
-function mapPathologyToN(pN: string): string {
-  if (!pN) return 'Unknown';
+function mapPathologyToN(pN: string): NStage {
+  if (!pN) return 'N0'; // Default fallback
   const clean = pN.toLowerCase().replace('pn', '').trim();
   if (clean === '0') return 'N0';
   if (clean === '1') return 'N1';
   if (clean === '2') return 'N2';
-  if (clean === '3') return 'N3';
-  return clean.startsWith('n') ? clean.toUpperCase() : `N${clean.toUpperCase()}`;
+  if (clean === '3' || clean === '3a' || clean === '3b') return 'N3';
+  // Fallback for any unrecognized format
+  return 'N0';
 }
 
 // 使用 Web Worker 或优化计算（分批处理）

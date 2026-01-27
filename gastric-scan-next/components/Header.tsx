@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Activity, ChevronRight, Building2, Globe, User, Settings, LogOut, FileText, BarChart2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { OptimizedImage } from '@/components/OptimizedImage';
 
 interface HeaderProps {
   onShowStatistics?: () => void;
@@ -43,10 +44,12 @@ export const Header: React.FC<HeaderProps> = ({ onShowStatistics }) => {
             onClick={() => router.push('/')}
         >
           <div className="relative w-11 h-11 rounded-xl overflow-hidden border border-white/10 shadow-2xl group-hover:border-blue-500/50 transition-all duration-500">
-            <img 
-              src="/image.png" 
-              alt="Collaborating Hospital Logo" 
+            <OptimizedImage
+              src="/image.png"
+              alt="Collaborating Hospital Logo"
               className="w-full h-full object-contain bg-white/5 p-1.5 group-hover:scale-110 transition-transform duration-700"
+              width={44}
+              height={44}
             />
           </div>
           <div className="flex flex-col justify-center gap-0.5">

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { OptimizedImage } from '@/components/OptimizedImage';
 
 // 边界分析结果类型
 interface BoundaryAnalysisResult {
@@ -475,7 +476,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                                 ></div>
 
                                                 <div className="w-16 h-16 shrink-0 rounded-lg bg-black border border-white/10 overflow-hidden relative">
-                                                    <img src={item.image_url} className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity" alt="similarity" />
+                                                    <OptimizedImage src={item.image_url} className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity" alt="similarity" width={64} height={64} />
                                                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent"></div>
                                                     <div className="absolute bottom-1 left-1 right-1 text-[7px] font-bold text-center text-gray-400">{item.id_short}</div>
                                                 </div>
@@ -534,9 +535,9 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                                     <span className="text-[8px] text-purple-400 font-black animate-pulse">DECOMPOSING...</span>
                                                 </div>
                                             ) : boundaryAnalysis ? (
-                                                <img src={boundaryAnalysis.fourier_visualization_base64 ? `data:image/png;base64,${boundaryAnalysis.fourier_visualization_base64}` : patient?.image_url} 
-                                                    className={`w-full h-auto brightness-125 contrast-125 ${!boundaryAnalysis.fourier_visualization_base64 ? 'invert-[0.9] hue-rotate-180 opacity-40 blur-[1px]' : ''} animate-in fade-in duration-700`} 
-                                                    style={{ mixBlendMode: 'screen' }} />
+                                                <OptimizedImage src={boundaryAnalysis.fourier_visualization_base64 ? `data:image/png;base64,${boundaryAnalysis.fourier_visualization_base64}` : patient?.image_url || ''}
+                                                    className={`w-full h-auto brightness-125 contrast-125 ${!boundaryAnalysis.fourier_visualization_base64 ? 'invert-[0.9] hue-rotate-180 opacity-40 blur-[1px]' : ''} animate-in fade-in duration-700`}
+                                                    style={{ mixBlendMode: 'screen' }} alt="Fourier Analysis" />
                                             ) : null}
                                         </div>
                                         <div className="grid grid-cols-2 gap-3 mt-2">
@@ -565,8 +566,8 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                                     <span className="text-[8px] text-cyan-400 font-black animate-pulse">INTEGRATING...</span>
                                                 </div>
                                             ) : boundaryAnalysis ? (
-                                                <img src={boundaryAnalysis.visualization_base64 ? `data:image/png;base64,${boundaryAnalysis.visualization_base64}` : patient?.overlay_url} 
-                                                    className={`w-full h-auto brightness-110 contrast-125 ${!boundaryAnalysis.visualization_base64 ? 'opacity-60 saturate-150' : ''} animate-in fade-in duration-700`} />
+                                                <OptimizedImage src={boundaryAnalysis.visualization_base64 ? `data:image/png;base64,${boundaryAnalysis.visualization_base64}` : patient?.overlay_url || ''}
+                                                    className={`w-full h-auto brightness-110 contrast-125 ${!boundaryAnalysis.visualization_base64 ? 'opacity-60 saturate-150' : ''} animate-in fade-in duration-700`} alt="Boundary Analysis" />
                                             ) : null}
                                         </div>
                                         <div className="grid grid-cols-4 gap-2 mt-2">
@@ -593,7 +594,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                                         <div className="flex items-center gap-2"><div className="w-1 h-3 bg-blue-500 rounded-full"></div><span className="text-[10px] font-black text-blue-200 uppercase tracking-widest">{language === 'zh' ? '多尺度深度注意力热图' : 'Multi-Scale Deep Attention Map'}</span></div>
                                     </div>
                                     <div className="flex-1 bg-black p-2 relative group flex items-center justify-center">
-                                        <img src="/attention.png" className="w-full h-full object-contain brightness-110 contrast-125 transition-transform duration-1000 group-hover:scale-110" />
+                                        <OptimizedImage src="/attention.png" className="w-full h-full object-contain brightness-110 contrast-125 transition-transform duration-1000 group-hover:scale-110" alt="Attention Map" width={400} height={400} />
                                         <div className="absolute bottom-2 right-4 text-[8px] text-blue-400/40 font-mono font-bold tracking-widest">P(T4)={(probabilities.t4/100).toFixed(2)}</div>
                                     </div>
                                 </div>

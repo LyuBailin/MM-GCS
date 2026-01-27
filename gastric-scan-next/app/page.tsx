@@ -1,19 +1,43 @@
 "use client";
 
-import { ComparePatients } from '@/components/ComparePatients';
 import { ConceptReasoning } from '@/components/ConceptReasoning';
 import { DiagnosisPanel } from '@/components/DiagnosisPanel';
 import { DifferenceAlert } from '@/components/DifferenceAlert';
-import { ExplainableAnalysis } from '@/components/ExplainableAnalysis';
 import { Header } from '@/components/Header';
 import { PatientList } from '@/components/PatientList';
-import { StatisticsPanel } from '@/components/StatisticsPanel';
+import { Skeleton } from '@/components/Skeleton';
 import { UltrasoundViewer } from '@/components/UltrasoundViewer';
 import { useSettings } from '@/contexts/SettingsContext';
 import { getConceptStateFromPatient } from '@/lib/patient-utils';
 import { ConceptState, DEFAULT_STATE, Patient } from '@/types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import React, { useCallback, useMemo, useState } from 'react';
+
+// 动态导入重型组件以减少初始加载体积
+const StatisticsPanel = dynamic(
+  () => import('@/components/StatisticsPanel').then(mod => ({ default: mod.StatisticsPanel })),
+  {
+    loading: () => <Skeleton className="h-96 w-full" />,
+    ssr: false  // 统计面板不需要 SSR
+  }
+);
+
+const ComparePatients = dynamic(
+  () => import('@/components/ComparePatients').then(mod => ({ default: mod.ComparePatients })),
+  {
+    loading: () => <div className="p-4 text-gray-400">Loading comparison...</div>,
+    ssr: false
+  }
+);
+
+const ExplainableAnalysis = dynamic(
+  () => import('@/components/ExplainableAnalysis').then(mod => ({ default: mod.ExplainableAnalysis })),
+  {
+    loading: () => <Skeleton className="h-96 w-full" />,
+    ssr: false
+  }
+);
 
 export default function Home() {
   const { dataset, cohortYear, language } = useSettings();

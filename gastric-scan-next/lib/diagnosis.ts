@@ -1,9 +1,9 @@
-import { ConceptState, Patient } from '@/types';
+import { ConceptState, Patient, TStage, NStage, RiskLevel, Urgency, Discrepancy, Impact } from '@/types';
 import { CONCEPT_CONFIGS } from './medical-config';
 
 export interface DiagnosisResult {
-  tStage: string;
-  nStage: string;
+  tStage: TStage;
+  nStage: NStage;
   probabilities: {
     t4: number;
     t3: number;
@@ -32,20 +32,20 @@ export interface DiagnosisResult {
     groundTruth: { t: string; n: string; m: string; stage: string } | null;
     tMatch: boolean;
     nMatch: boolean;
-    discrepancy: 'none' | 'minor' | 'major';
+    discrepancy: Discrepancy;
     discrepancyExplanation: string;
   };
   // 详细推理过程
   reasoning: {
-    tStageFactors: Array<{ factor: string; contribution: string; impact: 'positive' | 'negative' | 'neutral' }>;
-    nStageFactors: Array<{ factor: string; contribution: string; impact: 'positive' | 'negative' | 'neutral' }>;
+    tStageFactors: Array<{ factor: string; contribution: string; impact: Impact }>;
+    nStageFactors: Array<{ factor: string; contribution: string; impact: Impact }>;
     limitations: string[];
     clinicalSuggestions: string[];
   };
   // 新增：术前决策建议（核心临床价值）
   preoperativeAdvice: {
     overallAssessment: string;  // 综合评估
-    urgency: 'routine' | 'priority' | 'urgent';  // 紧迫程度
+    urgency: Urgency;  // 紧迫程度
     recommendedWorkup: string[];  // 建议完善检查
     treatmentConsiderations: string[];  // 治疗考量
     mdtRequired: boolean;  // 是否需要MDT
