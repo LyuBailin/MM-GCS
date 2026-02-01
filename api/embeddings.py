@@ -1,0 +1,184 @@
+"""
+统一文本嵌入接口
+Unified Text Embedding Interface
+
+支持两种模式：
+1. 本地模型（默认）：sentence-transformers/all-MiniLM-L6-v2
+2. OpenAI API（可选）：text-embedding-3-small 或 text-embedding-3-large
+
+使用方式：
+    from api.embeddings import embed_texts
+    embeddings = embed_texts(["text1", "text2"])
+    
+    # 切换到 OpenAI 模式
+    from api.embeddings import set_embedding_provider
+    set_embedding_provider('openai', model='text-embedding-3-small')
+    embeddings = embed_texts(["text1", "text2"])
+"""
+
+import os
+import numpy as np
+from typing import List, Optional
+import logging
+
+logger = logging.getLogger(__name__)
+
+# 全局嵌入提供者配置
+_embedding_provider = 'local'
+_embedding_model = 'all-MiniLM-L6-v2'
+_text_embed_model = None
+_openai_client = None
+
+# 嵌入维度常量
+EMBEDDING_DIMS = {
+    'all-MiniLM-L6-v2': 384,
+    'text-embedding-3-small': 1536,
+    'text-embedding-3-large': 3072,
+}
+
+
+def set_embedding_provider(provider: str, model: Optional[str] = None):
+    """
+    设置嵌入提供者
+    
+    Args:
+        provider: 'local' 或 'openai'
+        model: 模型名称 (对于 local: 'all-MiniLM-L6-v2' 等; 对于 openai: 'text-embedding-3-small' 等)
+    """
+    global _embedding_provider, _embedding_model, _text_embed_model, _openai_client
+    
+    _embedding_provider = provider
+    
+    if provider == 'local':
+        if model is None:
+            model = 'all-MiniLM-L6-v2'
+        _embedding_model = model
+        _text_embed_model = None  # 延迟加载
+        _openai_client = None
+        logger.info(f"设置嵌入提供者为本地模型: {model}")
+        
+    elif provider == 'openai':
+        if model is None:
+            model = 'text-embedding-3-small'
+        _embedding_model = model
+        _text_embed_model = None
+        # 初始化 OpenAI 客户端
+        try:
+            from openai import OpenAI
+            api_key = os.getenv('OPENAI_API_KEY')
+            if not api_key:
+                raise ValueError("OPENAI_API_KEY 环境变量未设置")
+            _openai_client = OpenAI(api_key=api_key)
+            logger.info(f"设置嵌入提供者为 OpenAI 模型: {model}")
+        except ImportError:
+            raise ImportError("需要安装 openai 库来使用 OpenAI 嵌入")
+    else:
+        raise ValueError(f"不支持的嵌入提供者: {provider}")
+
+
+def _load_local_model():
+    """延迟加载本地嵌入模型"""
+    global _text_embed_model
+    if _text_embed_model is None:
+        try:
+            from sentence_transformers import SentenceTransformer
+            logger.info(f"加载本地嵌入模型: {_embedding_model}")
+            _text_embed_model = SentenceTransformer(_embedding_model)
+        except ImportError:
+            raise ImportError("需要安装 sentence-transformers 库来使用本地嵌入模型")
+    return _text_embed_model
+
+
+def _embed_local(texts: List[str]) -> np.ndarray:
+    """使用本地模型生成嵌入"""
+    model = _load_local_model()
+    
+    # 处理空文本列表
+    if not texts or all(not t.strip() for t in texts):
+        dim = EMBEDDING_DIMS.get(_embedding_model, 384)
+        return np.zeros((len(texts), dim), dtype=np.float32)
+    
+    # 过滤和处理空文本
+    valid_texts = [t.strip() if t else "" for t in texts]
+    
+    embeddings = model.encode(valid_texts, convert_to_numpy=True)
+    if embeddings.ndim == 1:
+        embeddings = embeddings.reshape(1, -1)
+    
+    return embeddings.astype(np.float32)
+
+
+def _embed_openai(texts: List[str]) -> np.ndarray:
+    """使用 OpenAI API 生成嵌入"""
+    if _openai_client is None:
+        raise RuntimeError("OpenAI 客户端未初始化，请先调用 set_embedding_provider('openai')")
+    
+    # 处理空文本列表
+    if not texts or all(not t.strip() for t in texts):
+        dim = EMBEDDING_DIMS.get(_embedding_model, 1536)
+        return np.zeros((len(texts), dim), dtype=np.float32)
+    
+    # 过滤和处理空文本
+    valid_texts = [t.strip() if t else "" for t in texts]
+    
+    try:
+        response = _openai_client.embeddings.create(
+            input=valid_texts,
+            model=_embedding_model
+        )
+        
+        # 按原始顺序整理嵌入
+        embeddings = [None] * len(valid_texts)
+        for item in response.data:
+            embeddings[item.index] = item.embedding
+        
+        embeddings_array = np.array(embeddings, dtype=np.float32)
+        return embeddings_array
+    except Exception as e:
+        logger.error(f"OpenAI 嵌入请求失败: {e}")
+        raise
+
+
+def embed_texts(texts: List[str]) -> np.ndarray:
+    """
+    将文本列表转换为嵌入向量
+    
+    Args:
+        texts: 文本列表
+        
+    Returns:
+        numpy array，形状为 (len(texts), embedding_dim)
+        如果文本为空，返回零向量
+    """
+    if not texts:
+        dim = EMBEDDING_DIMS.get(_embedding_model, 384)
+        return np.zeros((0, dim), dtype=np.float32)
+    
+    if _embedding_provider == 'local':
+        return _embed_local(texts)
+    elif _embedding_provider == 'openai':
+        return _embed_openai(texts)
+    else:
+        raise ValueError(f"未知的嵌入提供者: {_embedding_provider}")
+
+
+def get_embedding_dim() -> int:
+    """获取当前嵌入维度"""
+    return EMBEDDING_DIMS.get(_embedding_model, 384)
+
+
+def get_embedding_model_name() -> str:
+    """获取当前嵌入模型名称"""
+    return _embedding_model
+
+
+def get_embedding_provider() -> str:
+    """获取当前嵌入提供者"""
+    return _embedding_provider
+
+
+# 初始化默认提供者（本地）
+try:
+    set_embedding_provider('local')
+except Exception as e:
+    logger.warning(f"初始化本地嵌入模型失败: {e}，将在首次调用时尝试加载")

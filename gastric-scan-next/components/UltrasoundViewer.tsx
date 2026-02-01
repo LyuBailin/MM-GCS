@@ -15,7 +15,7 @@ import { Brain, ChevronLeft, ChevronRight, Columns, Eye, FileImage, Layers, Layo
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { OptimizedImage } from './OptimizedImage';
-import { RetrievalDashboard } from './RetrievalDashboard';
+import { UnifiedRetrievalPanel } from './UnifiedRetrievalPanel';
 import { VideoPlayer } from './VideoPlayer';
 
 interface UltrasoundViewerProps {
@@ -631,7 +631,7 @@ export const UltrasoundViewer: React.FC<UltrasoundViewerProps> = ({
         {mode === 'retrieval' ? (
           /* Retrieval Mode */
           <div className="w-full h-full">
-            <RetrievalDashboard patient={patient} language={language} candidates={candidates} />
+            <UnifiedRetrievalPanel patient={patient} language={language} candidates={candidates} layout="full" clinicalData={patient?.clinical || undefined} />
           </div>
         ) : mode === 'video' ? (
           /* Video Mode */
