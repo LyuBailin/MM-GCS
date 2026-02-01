@@ -9,6 +9,13 @@ Gastric_Cancer_Dataset_2024*/
 Gastric_Cancer_Dataset_2024_Cropped/
 Gastric_Cancer_Dataset_2024_nac/
 Gastric_Cancer_Dataset_Cropped/
+/msc_img_dataset/
+/data/
+/clinical_tables_anonymized/
+msc_img_dataset.zip
+clinical_tables_anonymized.zip
+.env
+/tests/
 放化疗/
 直接手术/
 胃癌勾画新辅助治疗/
@@ -18,6 +25,8 @@ splits/
 *.nii
 *.dcm
 .DS_Store
+*.log
+
 
 # Video files
 胃癌视频/

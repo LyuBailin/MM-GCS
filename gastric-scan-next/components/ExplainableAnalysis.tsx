@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useRef } from 'react';
 import { Patient } from '@/types';
+import { API_ENDPOINTS } from '@/lib/api-config';
 import { useSettings } from '@/contexts/SettingsContext';
 import {
   Activity,
@@ -52,9 +53,6 @@ interface AnalysisResult {
   error?: string;
 }
 
-// API 配置
-const API_BASE_URL = process.env.NEXT_PUBLIC_EXPLAINABLE_API_URL || 'http://localhost:8001';
-
 export const ExplainableAnalysis: React.FC<ExplainableAnalysisProps> = ({
   patient,
   isOpen,
@@ -80,7 +78,7 @@ export const ExplainableAnalysis: React.FC<ExplainableAnalysisProps> = ({
       const encodedName = urlWithoutParams.split('/').pop() || '';
       const imageName = decodeURIComponent(encodedName);
       
-      const response = await fetch(`${API_BASE_URL}/analyze`, {
+      const response = await fetch(API_ENDPOINTS.ANALYZE, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

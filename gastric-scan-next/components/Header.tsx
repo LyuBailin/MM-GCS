@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useSettings } from '@/contexts/SettingsContext';
-import { Activity, ChevronRight, Building2, Globe, User, Settings, LogOut, FileText, BarChart2 } from 'lucide-react';
+import { ChevronRight, Building2, Globe, User, Settings, LogOut, FileText, BarChart2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { OptimizedImage } from '@/components/OptimizedImage';
 

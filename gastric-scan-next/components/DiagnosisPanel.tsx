@@ -1,6 +1,7 @@
 "use client";
 
 import { useSettings } from '@/contexts/SettingsContext';
+import { API_ENDPOINTS } from '@/lib/api-config';
 import { calculateDiagnosis, generateNarrativeReport } from '@/lib/diagnosis';
 import { exportReportToPDF, exportSinglePatientToCSV } from '@/lib/export-utils';
 import { ConceptState, Patient } from '@/types';
@@ -8,7 +9,7 @@ import {
     Activity, AlignLeft, BarChart2,
     Beaker,
     ChevronRight,
-    Copy, Cpu, Download,
+    Copy, Cpu,
     FileDown, FileText, Loader2, Maximize2,
     Microscope,
     Ruler,
@@ -20,6 +21,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { OptimizedImage } from '@/components/OptimizedImage';
+
 
 // 边界分析结果类型
 interface BoundaryAnalysisResult {
@@ -86,7 +88,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
     setBoundaryError(null);
     try {
       const imageName = `${patient.id_short}.jpg`;
-      const response = await fetch('http://localhost:8001/analyze', {
+      const response = await fetch(API_ENDPOINTS.ANALYZE, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patient_id: patient.id_short, image_name: imageName })
@@ -297,6 +299,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
               <span className="text-[11px] font-bold text-gray-200">{clin.pathology.lauren === '1' ? (language === 'zh' ? '肠型' : 'Intestinal') : (language === 'zh' ? '弥漫型' : 'Diffuse')}</span>
            </div>
         </div>
+
       </div>
     );
   };
@@ -337,7 +340,7 @@ export const DiagnosisPanel: React.FC<DiagnosisPanelProps> = React.memo(({ state
                     <div className="flex items-center gap-2">
                         <button onClick={() => { navigator.clipboard.writeText(reportText); toast.success(language === 'zh' ? '报告已复制' : 'Report Copied'); }} className="p-2 hover:bg-white/5 rounded-lg border border-white/10 text-gray-500 transition-all"><Copy size={14} /></button>
                         <button onClick={() => exportReportToPDF('diagnosis-report-content', `report_${patient?.id_short}.pdf`)} className="p-2 hover:bg-blue-500/10 rounded-lg border border-blue-500/20 text-blue-400 transition-all"><FileDown size={14} /></button>
-                        <button onClick={() => { exportSinglePatientToCSV(patient!, state, diagnosis, `patient_${patient?.id_short}.csv`); toast.success(language === 'zh' ? 'CSV已导出' : 'CSV Exported'); }} className="p-2 hover:bg-emerald-500/10 rounded-lg border border-emerald-500/20 text-emerald-400 transition-all"><Download size={14} /></button>
+                        <button onClick={() => { exportSinglePatientToCSV(patient!, state, diagnosis, `patient_${patient?.id_short}.csv`); toast.success(language === 'zh' ? 'CSV已导出' : 'CSV Exported'); }} className="p-2 hover:bg-emerald-500/10 rounded-lg border border-emerald-500/20 text-emerald-400 transition-all"><FileDown size={14} /></button>
                         <div className="w-px h-4 bg-white/10 mx-2"></div>
                         <button onClick={toggleExpanded} className="p-2 hover:bg-white/10 rounded-lg border border-white/10 text-gray-400 transition-all"><X size={16} /></button>
                     </div>

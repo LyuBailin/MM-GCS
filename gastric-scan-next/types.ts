@@ -7,6 +7,33 @@ export type Urgency = 'routine' | 'priority' | 'urgent';
 export type Discrepancy = 'none' | 'minor' | 'major';
 export type Impact = 'positive' | 'negative' | 'neutral';
 
+// ============ RAG 相关类型定义 ============
+
+/**
+ * 相似病例信息
+ */
+export interface SimilarCase {
+  patient_id: string
+  similarity: number
+  t_stage: string
+  n_stage: string
+  age: number
+  gender: 'M' | 'F'
+  survival_3y?: number
+}
+
+/**
+ * RAG 检索报告
+ */
+export interface RAGReport {
+  recommended_stage: string
+  confidence: number
+  case_agreement_score: number
+  similar_cases: SimilarCase[]
+  rag_reasoning: string
+}
+
+
 export interface ConceptState {
   c1: number; // Ki-67 proliferation index surrogate (0-100)
   c2: number; // CPS (combined positive score) surrogate (0-100)
@@ -103,4 +130,44 @@ export interface Patient {
   json_url: string;
   clinical?: ClinicalData;
   video_urls?: VideoInfo[]; // Associated videos
+}
+
+// ============ Unified Retrieval Types ============
+
+/**
+ * Unified match result combining backend RAG + client-side enrichment
+ */
+export interface UnifiedMatchResult {
+  patient: Patient | null;
+  patient_id: string;
+  similarity: {
+    total: number;            // Final fused score 0-100
+    backend_vector: number;   // Backend cosine similarity 0-100
+    texture?: number;         // Client aHash 0-100
+    semantic?: number;        // Client concept features 0-100
+    shape?: number;           // Client tumor dimensions 0-100
+    physics?: number;         // Client ultrasound params 0-100
+  };
+  clinical_metadata: Record<string, unknown>;
+  rag_stage?: string;
+  rag_n_stage?: string;
+  age?: number;
+  gender?: string;
+  physics?: { DR: number | null; Gain: number | null; Freq: number | null; MI: number | null } | null;
+}
+
+/**
+ * Unified retrieval API response from /rag/unified-retrieve
+ */
+export interface UnifiedRetrievalResponse {
+  query_patient_id: string;
+  similar_cases: Array<{
+    patient_id: string;
+    similarity: number;
+    metadata: Record<string, unknown>;
+  }>;
+  rag_reasoning: string;
+  recommended_stage: string;
+  confidence: number;
+  case_agreement_score: number;
 }
