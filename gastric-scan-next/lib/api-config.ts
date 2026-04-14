@@ -6,21 +6,23 @@
  */
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001';
+export const API_RAG_URL = 'http://localhost:8002';
+export const API_REPORT_URL = 'http://localhost:8003';
 
 export const API_ENDPOINTS = {
   // 图像分析相关
   ANALYZE: `${API_BASE_URL}/analyze`,
 
   // RAG 检索相关
-  RAG_RETRIEVE: `${API_BASE_URL}/rag/retrieve-similar-cases`,
-  RAG_STATUS: `${API_BASE_URL}/rag/vector-db-status`,
-  RAG_BUILD: `${API_BASE_URL}/rag/build-vector-db`,
+  RAG_RETRIEVE: `${API_RAG_URL}/rag/retrieve-similar-cases`,
+  RAG_STATUS: `${API_RAG_URL}/rag/vector-db-status`,
+  RAG_BUILD: `${API_RAG_URL}/rag/build-vector-db`,
 
   // Agent 相关
-  AGENT_GENERATE_REPORT: `${API_BASE_URL}/api/agent/generate-report`,
+  AGENT_GENERATE_REPORT: `${API_REPORT_URL}/agent/generate-report`,
 
   // 统一检索
-  UNIFIED_RETRIEVAL: `${API_BASE_URL}/unified-retrieval`,
+  UNIFIED_RETRIEVAL: `${API_RAG_URL}/unified-retrieval`,
 } as const;
 
 // 默认 API 请求配置

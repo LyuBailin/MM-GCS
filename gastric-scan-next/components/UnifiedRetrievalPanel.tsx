@@ -1,31 +1,17 @@
 'use client';
 
-import { useSettings } from '@/contexts/SettingsContext';
-import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { API_RAG_URL, API_REPORT_URL } from '@/lib/api-config';
 import {
-  computeImageFeatures,
-  hammingDistance,
-  clamp01,
-  seededRand,
-  semanticSimilarity,
-  shapeSimilarity,
-  physicsSimilarity,
-  fuseScores,
-  formatDelta,
   isCpsPositive,
-  DEFAULT_WEIGHTS,
-  CLIENT_ONLY_WEIGHTS,
   type PhysicsParams,
-  type ImageFeatures,
-  type DimensionScore,
 } from '@/lib/similarity';
-import { ClinicalData, Patient, UnifiedMatchResult, UnifiedRetrievalResponse } from '@/types';
+import { ClinicalData, Patient, SimilarityBreakdown, UnifiedMatchResult, UnifiedRetrievalResponse } from '@/types';
 import {
   AlertTriangle,
   Brain,
   ChevronDown,
   ChevronUp,
-  Database,
+  FileText,
   Loader2,
   Microscope,
   ScanLine,
@@ -37,15 +23,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OptimizedImage } from './OptimizedImage';
 
 // ============ Config ============
 
-const UNIFIED_ENDPOINT = `${API_BASE_URL}/rag/unified-retrieve`;
-const RAG_STATUS_ENDPOINT = `${API_BASE_URL}/rag/vector-db-status`;
-const RAG_BUILD_ENDPOINT = `${API_BASE_URL}/rag/build-vector-db`;
+const UNIFIED_ENDPOINT = `${API_RAG_URL}/rag/unified-retrieve`;
+const RAG_STATUS_ENDPOINT = `${API_RAG_URL}/rag/vector-db-status`;
+const RAG_BUILD_ENDPOINT = `${API_RAG_URL}/rag/build-vector-db`;
+const REPORT_ENDPOINT = `${API_REPORT_URL}/agent/generate-report`;
 const DEFAULT_K = 5;
 
 // ============ Props ============
@@ -64,7 +51,7 @@ interface UnifiedRetrievalPanelProps {
 
 function stripThinkBlocks(text: string): string {
   if (!text) return '';
-  return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  return text.replace(/נקוד[\s\S]*?<\/think>/g, '').trim();
 }
 
 function parseRAGReasoning(reasoning: string): { structured: Record<string, unknown> | null; text: string } {
@@ -83,10 +70,44 @@ function parseRAGReasoning(reasoning: string): { structured: Record<string, unkn
   return { structured: null, text: reasoning };
 }
 
-function RAGReasoningDisplay({ reasoning, language }: { reasoning: string; language: 'zh' | 'en' }) {
+function RAGReasoningDisplay({ reasoning, recommendedStage, language }: { reasoning: string; recommendedStage?: string; language: 'zh' | 'en' }) {
   const { structured, text } = parseRAGReasoning(reasoning);
 
-  if (!structured) {
+  // 从 recommendedStage 提取 TNM 分期（优先级更高）
+  const extractStagesFromRecommendedStage = (stageString: string) => {
+    const stages: Record<string, string> = {};
+    
+    // 正则表达式提取 T、N、M 分期
+    const tMatch = stageString.match(/T\d[a-z]*/);
+    const nMatch = stageString.match(/N\d[a-z]*/);
+    const mMatch = stageString.match(/M\d[a-z]*/);
+    
+    if (tMatch) stages.recommended_t_stage = tMatch[0];
+    if (nMatch) stages.recommended_n_stage = nMatch[0];
+    if (mMatch) stages.recommended_m_stage = mMatch[0];
+    
+    return stages;
+  };
+
+  let displayData: Record<string, unknown> = {};
+  
+  // 首先尝试从 recommendedStage 提取
+  if (recommendedStage) {
+    displayData = extractStagesFromRecommendedStage(recommendedStage);
+  }
+  
+  // 如果从 recommendedStage 提取失败，使用从 rag_reasoning 解析的结果
+  if (structured) {
+    const s = structured as Record<string, unknown>;
+    // 只填充 displayData 中缺失的字段
+    Object.keys(s).forEach(key => {
+      if (!(key in displayData)) {
+        displayData[key] = s[key];
+      }
+    });
+  }
+
+  if (!structured && Object.keys(displayData).length === 0) {
     if (!text?.trim()) {
       return (
         <div className="bg-yellow-900/30 border border-yellow-500/20 p-3 rounded-lg text-xs text-yellow-300">
@@ -98,44 +119,43 @@ function RAGReasoningDisplay({ reasoning, language }: { reasoning: string; langu
     return <p className="text-xs text-gray-300 whitespace-pre-wrap leading-relaxed">{text}</p>;
   }
 
-  const s = structured as Record<string, unknown>;
   return (
     <div className="space-y-3">
-      {!!s.recommended_t_stage && (
+      {!!displayData.recommended_t_stage && (
         <div className="bg-amber-900/20 border border-amber-500/20 p-3 rounded-lg">
           <div className="text-[10px] font-bold text-gray-400 mb-1.5 uppercase">{language === 'zh' ? '推荐分期' : 'Recommended Stage'}</div>
           <div className="grid grid-cols-4 gap-2 text-center">
             {['recommended_t_stage', 'recommended_n_stage', 'recommended_m_stage', 'recommended_p_stage'].map(key => (
               <div key={key}>
-                <div className="text-sm font-bold text-amber-400">{String(s[key] || '—')}</div>
+                <div className="text-sm font-bold text-amber-400">{String(displayData[key] || '—')}</div>
                 <div className="text-[8px] text-gray-500">{key.split('_')[1]?.toUpperCase()}</div>
               </div>
             ))}
           </div>
         </div>
       )}
-      {s.confidence !== undefined && (
+      {displayData.confidence !== undefined && (
         <div className="flex items-center gap-2">
           <span className="text-[10px] text-gray-500">{language === 'zh' ? '置信度' : 'Confidence'}</span>
           <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
-            <div className="h-full bg-blue-500 rounded-full" style={{ width: `${Math.round(Number(s.confidence) * 100)}%` }} />
+            <div className="h-full bg-blue-500 rounded-full" style={{ width: `${Math.round(Number(displayData.confidence) * 100)}%` }} />
           </div>
-          <span className="text-xs font-bold text-blue-400">{Math.round(Number(s.confidence) * 100)}%</span>
+          <span className="text-xs font-bold text-blue-400">{Math.round(Number(displayData.confidence) * 100)}%</span>
         </div>
       )}
-      {!!s.reasoning && (
-        <div className="text-xs text-gray-400 leading-relaxed">{String(s.reasoning)}</div>
+      {!!displayData.reasoning && (
+        <div className="text-xs text-gray-400 leading-relaxed">{String(displayData.reasoning)}</div>
       )}
-      {Array.isArray(s.unique_features) && s.unique_features.length > 0 && (
+      {Array.isArray(displayData.unique_features) && (displayData.unique_features as unknown[]).length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {(s.unique_features as string[]).map((f, i) => (
+          {(displayData.unique_features as string[]).map((f, i) => (
             <span key={i} className="text-[10px] px-2 py-0.5 bg-purple-500/10 border border-purple-500/20 text-purple-300 rounded">{f}</span>
           ))}
         </div>
       )}
-      {Array.isArray(s.uncertainty_flags) && s.uncertainty_flags.length > 0 && (
+      {Array.isArray(displayData.uncertainty_flags) && (displayData.uncertainty_flags as unknown[]).length > 0 && (
         <div className="space-y-1">
-          {(s.uncertainty_flags as string[]).map((f, i) => (
+          {(displayData.uncertainty_flags as string[]).map((f, i) => (
             <div key={i} className="flex items-start gap-1 text-[10px] text-red-400">
               <AlertTriangle size={10} className="mt-0.5 flex-shrink-0" /> {f}
             </div>
@@ -227,11 +247,11 @@ function CaseDetailModal({
             <div className="bg-black/40 border border-white/10 rounded-lg p-3">
               <div className="text-xs font-bold text-gray-300 mb-2">{language === 'zh' ? '相似度分解' : 'Similarity'}</div>
               <div className="grid grid-cols-3 gap-2">
-                <SimilarityBar label={language === 'zh' ? '向量' : 'Vector'} score={match.similarity.backend_vector} color="bg-cyan-500" />
+                <SimilarityBar label={language === 'zh' ? '向量' : 'Vector'} score={match.similarity.vector} color="bg-cyan-500" />
                 <SimilarityBar label={language === 'zh' ? '纹理' : 'Texture'} score={match.similarity.texture} color="bg-blue-500" />
                 <SimilarityBar label={language === 'zh' ? '语义' : 'Semantic'} score={match.similarity.semantic} color="bg-amber-500" />
-                <SimilarityBar label={language === 'zh' ? '形态' : 'Shape'} score={match.similarity.shape} color="bg-emerald-500" />
-                <SimilarityBar label={language === 'zh' ? '物理' : 'Physics'} score={match.similarity.physics} color="bg-indigo-500" />
+                <SimilarityBar label={language === 'zh' ? '形态' : 'Morph'} score={match.similarity.morphology} color="bg-emerald-500" />
+                <SimilarityBar label={language === 'zh' ? '物理' : 'Phys'} score={match.similarity.physical} color="bg-indigo-500" />
               </div>
               <div className="mt-2 text-sm font-bold text-purple-300">Total: {match.similarity.total}%</div>
             </div>
@@ -378,8 +398,6 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
   morphology,
   clinicalData,
 }) => {
-  const { cohortYear } = useSettings();
-
   // --- State ---
   const [backendAvailable, setBackendAvailable] = useState<boolean | null>(null);
   const [dbPatientCount, setDbPatientCount] = useState<number | null>(null);
@@ -390,13 +408,13 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
 
   const [physicsMode, setPhysicsMode] = useState<'raw' | 'intrinsic'>('raw');
 
-  // Unified image feature cache: stores both aHash and derived physics per patient
-  const [imageFeatureMap, setImageFeatureMap] = useState<Map<string, ImageFeatures>>(new Map());
-  const [featureLoading, setFeatureLoading] = useState(false);
-
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
   const [selectedMatch, setSelectedMatch] = useState<UnifiedMatchResult | null>(null);
   const [showReasoning, setShowReasoning] = useState(false);
+  const [reportOutput, setReportOutput] = useState<Record<string, unknown> | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [showReport, setShowReport] = useState(false);
 
   // --- Vector DB status check ---
   useEffect(() => {
@@ -417,12 +435,9 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
     return () => { cancelled = true; };
   }, []);
 
-  // --- Image-derived physics lookup ---
-  const getPhysics = useCallback(
-    (p: Patient): PhysicsParams | null => imageFeatureMap.get(p.id)?.physics ?? null,
-    [imageFeatureMap]
-  );
-  const currentPhysics = useMemo(() => getPhysics(patient), [getPhysics, patient]);
+  // Frontend no longer computes client-side texture/semantic/shape/physics similarity.
+  // Physics comparison UI is kept, but defaults to unavailable unless explicitly provided.
+  const currentPhysics: PhysicsParams | null = null;
 
   // --- Build vector DB ---
   const handleBuildVectorDB = async () => {
@@ -445,12 +460,18 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
     setRagLoading(true);
     setRagError(null);
     try {
+      const candidatePatientIds = Array.from(
+        new Set((candidates || []).map(p => p?.patient_id).filter((x): x is string => !!x && String(x).trim() !== ''))
+      );
       const body = {
-        patient_id: patient.id_short,
+        // Use the normalized numeric patient_id for backend retrieval / clinical table alignment.
+        patient_id: patient.patient_id,
         concept_features: diagnosis || {},
         morphology: morphology || {},
         clinical_data: clinicalData || undefined,
         k: DEFAULT_K,
+        // Restrict backend retrieval to current frontend cohort/dataset so similar-case images can be resolved.
+        candidate_patient_ids: candidatePatientIds,
       };
       const res = await fetch(UNIFIED_ENDPOINT, {
         method: 'POST',
@@ -466,24 +487,89 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
     } catch (e) {
       setRagError(e instanceof Error ? e.message : 'Retrieval failed');
     } finally { setRagLoading(false); }
-  }, [patient.id_short, diagnosis, morphology, clinicalData]);
+  }, [patient.patient_id, diagnosis, morphology, clinicalData, candidates]);
+
+  // --- Report generation ---
+  const handleGenerateReport = useCallback(async () => {
+    if (!ragResponse) {
+      setReportError('RAG response is required for report generation');
+      return;
+    }
+    
+    setReportLoading(true);
+    setReportError(null);
+    try {
+      const body = {
+        patient_id: patient.id_short,
+        rag_report: {
+          query_patient_id: ragResponse?.query_patient_id || patient.id_short,
+          rag_reasoning: ragResponse?.rag_reasoning || '',
+          recommendation: {
+            recommended_t_stage: ragResponse?.recommended_stage?.split('N')[0] || 'TBD',
+            recommended_n_stage: ragResponse?.recommended_stage?.includes('N') ? ragResponse?.recommended_stage?.split('T')[1] || 'N0' : 'N0'
+          },
+          confidence: ragResponse?.confidence || 0
+        },
+        clinical_data: clinicalData || undefined,
+      };
+      const response = await fetch(REPORT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error((errData as Record<string, string>).detail || `Error: ${response.statusText}`);
+      }
+      const data = await response.json();
+      setReportOutput(data);
+      setShowReport(true);
+    } catch (err) {
+      setReportError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setReportLoading(false);
+    }
+  }, [patient, diagnosis, morphology, clinicalData, ragResponse]);
 
   // --- Patient lookup map ---
   const candidateMap = useMemo(() => {
+    const stripLeadingZeros = (s: string) => (s || '').replace(/^0+/, '') || '0';
     const m = new Map<string, Patient>();
     for (const p of candidates) {
       // Use if-not-has to preserve the first match (patients are sorted with
       // clinical-data-bearing ones first), avoiding overwrites from duplicate
       // patient_ids (multiple images per patient).
       if (!m.has(p.patient_id)) m.set(p.patient_id, p);
+      // Also index by normalized numeric forms (backend clinical keys usually have no leading zeros).
+      if (/^\d+$/.test(p.patient_id)) {
+        const normalized = stripLeadingZeros(p.patient_id);
+        if (!m.has(normalized)) m.set(normalized, p);
+        if (normalized.length <= 3) {
+          const padded3 = normalized.padStart(3, '0');
+          if (!m.has(padded3)) m.set(padded3, p);
+        }
+      }
       if (!m.has(p.id_short)) m.set(p.id_short, p);
       if (!m.has(p.id)) m.set(p.id, p);
 
-      // Also index by extracted longest numeric ID (mirrors backend's extract_longest_id)
-      const numericParts = p.id_short.match(/\d+/g);
-      if (numericParts) {
-        const longestNumeric = numericParts.reduce((a, b) => a.length >= b.length ? a : b);
-        if (!m.has(longestNumeric)) m.set(longestNumeric, p);
+      // Also index by "best-effort" numeric ID extracted from id_short (mirrors backend extraction).
+      const gc = p.id_short.match(/GC\d{4}-(\d+)/i);
+      if (gc?.[1]) {
+        const raw = gc[1];
+        if (!m.has(raw)) m.set(raw, p);
+        const normalized = stripLeadingZeros(raw);
+        if (!m.has(normalized)) m.set(normalized, p);
+      } else {
+        const numericParts = p.id_short.match(/\d+/g);
+        if (numericParts?.length) {
+          const filtered = numericParts.filter(x => !['2019', '2024', '2025', '2026'].includes(x));
+          const picked = (filtered.length ? filtered : numericParts).reduce((a, b) => (a.length >= b.length ? a : b));
+          if (picked) {
+            if (!m.has(picked)) m.set(picked, p);
+            const normalized = stripLeadingZeros(picked);
+            if (!m.has(normalized)) m.set(normalized, p);
+          }
+        }
       }
     }
     return m;
@@ -497,155 +583,42 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
     return found;
   }, [candidateMap]);
 
-  // --- Unified image feature computation (aHash + physics in one pass) ---
-  const ensureImageFeatures = useCallback(async (targets: Patient[]) => {
-    if (typeof window === 'undefined') return;
-    setFeatureLoading(true);
-    try {
-      // Ensure query patient is computed
-      if (!imageFeatureMap.has(patient.id)) {
-        const feat = await computeImageFeatures(patient.image_url);
-        setImageFeatureMap(prev => new Map(prev).set(patient.id, feat));
-      }
-
-      const next = new Map(imageFeatureMap);
-      for (const p of targets) {
-        if (next.has(p.id)) continue;
-        try {
-          const feat = await computeImageFeatures(p.image_url);
-          next.set(p.id, feat);
-        } catch { /* skip failed image loads */ }
-      }
-      setImageFeatureMap(next);
-    } finally { setFeatureLoading(false); }
-  }, [patient.id, patient.image_url, imageFeatureMap]);
-
   // --- Unified match results ---
   const matches: UnifiedMatchResult[] = useMemo(() => {
-    const useBackend = ragResponse && ragResponse.similar_cases.length > 0;
+    if (!ragResponse || ragResponse.similar_cases.length === 0) return [];
+    return ragResponse.similar_cases
+      .filter(c => !excludedIds.has(c.patient_id))
+      .map(c => {
+        const p = resolvePatient(c.patient_id);
+        const bd = (c.metadata?.similarity_breakdown || {}) as SimilarityBreakdown;
+        const final01 = typeof bd.final === 'number' ? bd.final : (typeof c.similarity === 'number' ? c.similarity : 0);
+        const vec01 = typeof bd.vector === 'number' ? bd.vector : 0;
+        const sem01 = typeof bd.semantic === 'number' ? bd.semantic : undefined;
+        const tex01 = typeof bd.texture === 'number' ? bd.texture : undefined;
+        const morph01 = typeof bd.morphology === 'number' ? bd.morphology : undefined;
+        const phys01 = typeof bd.physical === 'number' ? bd.physical : undefined;
 
-    if (useBackend) {
-      // Mode A: Backend results enriched with client-side scores
-      return ragResponse!.similar_cases
-        .filter(c => !excludedIds.has(c.patient_id))
-        .map(c => {
-          const p = resolvePatient(c.patient_id);
-          const backendScore = c.similarity; // 0-1
-
-          const queryFeat = imageFeatureMap.get(patient.id);
-          const caseFeat = p ? imageFeatureMap.get(p.id) : undefined;
-          const sTex = (queryFeat && caseFeat) ? clamp01(1 - hammingDistance(queryFeat.hash, caseFeat.hash) / 64) : undefined;
-          const sSem = p ? semanticSimilarity(patient, p) : null;
-          const sShape = p ? shapeSimilarity(patient, p) : null;
-          const sPhys = (queryFeat && caseFeat) ? physicsSimilarity(queryFeat.physics, caseFeat.physics) : physicsSimilarity(currentPhysics, p ? getPhysics(p) : null);
-
-          const parts: DimensionScore[] = [];
-          parts.push({ key: 'backend_vector', value: backendScore, weight: DEFAULT_WEIGHTS.backend_vector });
-          if (typeof sTex === 'number') parts.push({ key: 'texture', value: sTex, weight: DEFAULT_WEIGHTS.texture });
-          if (typeof sSem === 'number') parts.push({ key: 'semantic', value: sSem, weight: DEFAULT_WEIGHTS.semantic });
-          if (typeof sShape === 'number') parts.push({ key: 'shape', value: sShape, weight: DEFAULT_WEIGHTS.shape });
-          if (typeof sPhys === 'number') parts.push({ key: 'physics', value: sPhys, weight: DEFAULT_WEIGHTS.physics });
-
-          const total = fuseScores(parts, `${patient.id}|${c.patient_id}|unified`);
-
-          return {
-            patient: p,
-            patient_id: c.patient_id,
-            similarity: {
-              total: Math.round(total * 100),
-              backend_vector: Math.round(backendScore * 100),
-              texture: typeof sTex === 'number' ? Math.round(sTex * 100) : undefined,
-              semantic: typeof sSem === 'number' ? Math.round(sSem * 100) : undefined,
-              shape: sShape != null ? Math.round(sShape * 100) : undefined,
-              physics: sPhys != null ? Math.round(sPhys * 100) : undefined,
-            },
-            clinical_metadata: c.metadata,
-            rag_stage: c.metadata.t_stage as string | undefined,
-            rag_n_stage: c.metadata.n_stage as string | undefined,
-            age: c.metadata.age as number | undefined,
-            gender: c.metadata.gender as string | undefined,
-            physics: caseFeat?.physics ?? null,
-          } as UnifiedMatchResult;
-        })
-        .sort((a, b) => {
-          const diff = b.similarity.total - a.similarity.total;
-          if (diff !== 0) return diff;
-          // Tiebreaker: prefer cases with images
-          return (b.patient?.image_url ? 1 : 0) - (a.patient?.image_url ? 1 : 0);
-        });
-    }
-
-    // Mode B: Client-only fallback (like original RetrievalDashboard)
-    const pool = candidates
-      .filter(p => p && p.id !== patient.id)
-      .filter(p => !excludedIds.has(p.id));
-
-    const scored = pool.map(p => {
-      const sSem = semanticSimilarity(patient, p);
-      const sShape = shapeSimilarity(patient, p);
-      const queryFeat = imageFeatureMap.get(patient.id);
-      const caseFeat = imageFeatureMap.get(p.id);
-      const sTex = (queryFeat && caseFeat) ? clamp01(1 - hammingDistance(queryFeat.hash, caseFeat.hash) / 64) : undefined;
-      const sPhys = (queryFeat && caseFeat) ? physicsSimilarity(queryFeat.physics, caseFeat.physics) : null;
-
-      const parts: DimensionScore[] = [];
-      if (typeof sTex === 'number') parts.push({ key: 'texture', value: sTex, weight: CLIENT_ONLY_WEIGHTS.texture });
-      if (typeof sSem === 'number') parts.push({ key: 'semantic', value: sSem, weight: CLIENT_ONLY_WEIGHTS.semantic });
-      if (typeof sShape === 'number') parts.push({ key: 'shape', value: sShape, weight: CLIENT_ONLY_WEIGHTS.shape });
-      if (typeof sPhys === 'number') parts.push({ key: 'physics', value: sPhys, weight: CLIENT_ONLY_WEIGHTS.physics });
-
-      // Priors for missing
-      if (typeof sSem !== 'number') {
-        const prior = 0.5 + (seededRand(`${patient.id}|${p.id}|sem`) - 0.5) * 0.12;
-        parts.push({ key: 'semantic', value: clamp01(prior), weight: 0.20 });
-      }
-      if (typeof sTex !== 'number') {
-        const prior = 0.6 + (seededRand(`${patient.id}|${p.id}|tex`) - 0.5) * 0.16;
-        parts.push({ key: 'texture', value: clamp01(prior), weight: 0.25 });
-      }
-
-      const total = fuseScores(parts, `${patient.id}|${p.id}|client`);
-
-      return {
-        patient: p,
-        patient_id: p.patient_id,
-        similarity: {
-          total: Math.round(total * 100),
-          backend_vector: 0,
-          texture: typeof sTex === 'number' ? Math.round(sTex * 100) : undefined,
-          semantic: typeof sSem === 'number' ? Math.round(sSem * 100) : undefined,
-          shape: sShape != null ? Math.round(sShape * 100) : undefined,
-          physics: sPhys != null ? Math.round(sPhys * 100) : undefined,
-        },
-        clinical_metadata: {},
-        physics: caseFeat?.physics ?? null,
-      } as UnifiedMatchResult;
-    });
-
-    scored.sort((a, b) => {
-      const diff = b.similarity.total - a.similarity.total;
-      if (diff !== 0) return diff;
-      return (b.patient?.image_url ? 1 : 0) - (a.patient?.image_url ? 1 : 0);
-    });
-    return scored.slice(0, 5);
-  }, [ragResponse, candidates, patient, excludedIds, currentPhysics, getPhysics, imageFeatureMap, resolvePatient]);
-
-  // --- Trigger image feature computation for resolved patients ---
-  useEffect(() => {
-    const resolved = matches.filter(m => m.patient).map(m => m.patient!);
-    if (!resolved.length) return;
-    const need = resolved.filter(p => !imageFeatureMap.has(p.id));
-    if (need.length) ensureImageFeatures(need);
-  }, [matches, imageFeatureMap, ensureImageFeatures]);
-
-  // --- Also compute features for client-only mode candidates ---
-  useEffect(() => {
-    if (ragResponse) return; // backend mode, skip bulk
-    if (!candidates.length) return;
-    const pool = candidates.filter(p => p && p.id !== patient.id).slice(0, 120);
-    const need = pool.filter(p => !imageFeatureMap.has(p.id)).slice(0, 16);
-    if (need.length) ensureImageFeatures(need);
-  }, [candidates, patient.id, imageFeatureMap, ensureImageFeatures, ragResponse]);
+        return {
+          patient: p,
+          patient_id: c.patient_id,
+          similarity: {
+            total: Math.round(final01 * 100),
+            vector: Math.round(vec01 * 100),
+            semantic: typeof sem01 === 'number' ? Math.round(sem01 * 100) : undefined,
+            texture: typeof tex01 === 'number' ? Math.round(tex01 * 100) : undefined,
+            morphology: typeof morph01 === 'number' ? Math.round(morph01 * 100) : undefined,
+            physical: typeof phys01 === 'number' ? Math.round(phys01 * 100) : undefined,
+          },
+          clinical_metadata: c.metadata,
+          rag_stage: c.metadata.t_stage as string | undefined,
+          rag_n_stage: c.metadata.n_stage as string | undefined,
+          age: c.metadata.age as number | undefined,
+          gender: c.metadata.gender as string | undefined,
+          physics: null,
+        } as UnifiedMatchResult;
+      })
+      .sort((a, b) => b.similarity.total - a.similarity.total);
+  }, [ragResponse, excludedIds, resolvePatient]);
 
   const toggleExclude = (id: string) => {
     setExcludedIds(prev => {
@@ -708,16 +681,12 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
             />
             {/* Physics overlay */}
             <div className="absolute bottom-4 left-4 bg-black/60 backdrop-blur border border-white/10 rounded-lg p-2 text-[10px] font-mono text-gray-400">
-              {featureLoading && !currentPhysics ? (
-                <div className="flex items-center gap-2"><Loader2 size={12} className="animate-spin text-blue-400" />{language === 'zh' ? '物理参数加载中...' : 'Loading physics...'}</div>
-              ) : (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                  <span>DR: <span className="text-white">{currentPhysics?.DR ?? '—'}</span></span>
-                  <span>Gn: <span className="text-white">{currentPhysics?.Gain ?? '—'}</span></span>
-                  <span>Fr: <span className="text-white">{currentPhysics?.Freq ?? '—'}</span></span>
-                  <span>MI: <span className="text-white">{currentPhysics?.MI ?? '—'}</span></span>
-                </div>
-              )}
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                <span>DR: <span className="text-white">{currentPhysics?.DR ?? '—'}</span></span>
+                <span>Gn: <span className="text-white">{currentPhysics?.Gain ?? '—'}</span></span>
+                <span>Fr: <span className="text-white">{currentPhysics?.Freq ?? '—'}</span></span>
+                <span>MI: <span className="text-white">{currentPhysics?.MI ?? '—'}</span></span>
+              </div>
             </div>
           </div>
 
@@ -735,7 +704,7 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
           {backendAvailable && (dbPatientCount === 0 || dbPatientCount === null) && !ragResponse && (
             <button onClick={handleBuildVectorDB} disabled={isBuilding}
               className="mt-2 w-full py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition-colors">
-              {isBuilding ? (language === 'zh' ? '构建中...' : 'Building...') : (language === 'zh' ? '初始化向量库' : 'Init Vector DB')}
+              {isBuilding ? (language === 'zh' ? '构建中...' : 'Building...') : (language === 'zh' ? '初始化向量库' : 'Init DB')}
             </button>
           )}
         </div>
@@ -775,8 +744,6 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
                 idx={idx}
                 language={language}
                 physicsMode={physicsMode}
-                currentPhysics={currentPhysics}
-                textureLoading={featureLoading}
                 onSelect={() => setSelectedMatch(match)}
                 onExclude={() => toggleExclude(match.patient?.id || match.patient_id)}
               />
@@ -799,7 +766,64 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
               </button>
               {showReasoning && (
                 <div className="mt-3 bg-blue-900/10 border border-blue-500/10 rounded-lg p-3">
-                  <RAGReasoningDisplay reasoning={ragResponse!.rag_reasoning} language={language} />
+                  <RAGReasoningDisplay reasoning={ragResponse!.rag_reasoning} recommendedStage={ragResponse!.recommended_stage} language={language} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Report Generation */}
+          {isBackendMode && ragResponse && (
+            <div className="mt-4 border-t border-white/10 pt-3">
+              <div className="flex items-center justify-between mb-2">
+                <button
+                  onClick={handleGenerateReport}
+                  disabled={reportLoading}
+                  className="flex items-center gap-2 text-xs text-green-400 hover:text-green-300 font-medium transition-colors"
+                >
+                  {reportLoading ? <Loader2 size={14} className="animate-spin" /> : null}
+                  <span>{language === 'zh' ? '生成报告' : 'Generate Report'}</span>
+                </button>
+              </div>
+              {reportError && (
+                <div className="mb-3 bg-red-900/20 border border-red-500/20 text-red-300 px-3 py-2 rounded-lg text-xs">
+                  {reportError}
+                </div>
+              )}
+              {reportOutput && (
+                <div className="mt-3">
+                  <button
+                    onClick={() => setShowReport(prev => !prev)}
+                    className="flex items-center gap-2 text-xs text-purple-400 hover:text-purple-300 w-full"
+                  >
+                    <FileText size={14} />
+                    <span className="font-bold uppercase tracking-wider">{language === 'zh' ? '诊断报告' : 'Diagnosis Report'}</span>
+                    {showReport ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                  {showReport && (
+                    <div className="mt-3 bg-purple-900/10 border border-purple-500/10 rounded-lg p-3 space-y-3">
+                      <div>
+                        <h4 className="text-xs font-bold text-purple-300 mb-1">{language === 'zh' ? '治疗建议' : 'Treatment Recommendation'}</h4>
+                        <div className="text-sm text-gray-300 whitespace-pre-wrap">{String((reportOutput?.['treatment_recommendation'] ?? reportOutput?.['Treatment_Recommendation'] ?? '—') as unknown)}</div>
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-purple-300 mb-1">{language === 'zh' ? '患者基本情况' : 'Patient Summary'}</h4>
+                        <div className="text-sm text-gray-300 whitespace-pre-wrap">{String((reportOutput?.['summary'] ?? reportOutput?.['Summary'] ?? reportOutput?.['SUMMARY'] ?? '—') as unknown)}</div>
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-purple-300 mb-1">{language === 'zh' ? '预后评估' : 'Prognosis'}</h4>
+                        <div className="text-sm text-gray-300 whitespace-pre-wrap">{String((reportOutput?.['prognosis'] ?? reportOutput?.['Prognosis'] ?? reportOutput?.['PROGNOSIS'] ?? '—') as unknown)}</div>
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-purple-300 mb-1">{language === 'zh' ? '随访建议' : 'Follow Up'}</h4>
+                        <div className="text-sm text-gray-300 whitespace-pre-wrap">{String((reportOutput?.['follow_up'] ?? reportOutput?.['FollowUp'] ?? reportOutput?.['FOLLOW_UP'] ?? '—') as unknown)}</div>
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-purple-300 mb-1">{language === 'zh' ? '注意事项' : 'Notes'}</h4>
+                        <div className="text-sm text-gray-300 whitespace-pre-wrap">{String((reportOutput?.['notes'] ?? reportOutput?.['Notes'] ?? reportOutput?.['NOTES'] ?? '—') as unknown)}</div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -889,11 +913,11 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
                 </div>
                 {/* Compact similarity bars */}
                 <div className="grid grid-cols-5 gap-1.5 mt-2">
-                  {isBackendMode && <SimilarityBar label={language === 'zh' ? '向量' : 'Vec'} score={match.similarity.backend_vector} color="bg-cyan-500" />}
-                  <SimilarityBar label={language === 'zh' ? '纹理' : 'Tex'} score={match.similarity.texture} color="bg-blue-500" loading={featureLoading && match.similarity.texture === undefined} />
+                  <SimilarityBar label={language === 'zh' ? '向量' : 'Vec'} score={match.similarity.vector} color="bg-cyan-500" />
+                  <SimilarityBar label={language === 'zh' ? '纹理' : 'Tex'} score={match.similarity.texture} color="bg-blue-500" />
                   <SimilarityBar label={language === 'zh' ? '语义' : 'Sem'} score={match.similarity.semantic} color="bg-amber-500" />
-                  <SimilarityBar label={language === 'zh' ? '形态' : 'Shp'} score={match.similarity.shape} color="bg-emerald-500" />
-                  <SimilarityBar label={language === 'zh' ? '物理' : 'Phy'} score={match.similarity.physics} color="bg-indigo-500" />
+                  <SimilarityBar label={language === 'zh' ? '形态' : 'Mor'} score={match.similarity.morphology} color="bg-emerald-500" />
+                  <SimilarityBar label={language === 'zh' ? '物理' : 'Phy'} score={match.similarity.physical} color="bg-indigo-500" />
                 </div>
               </div>
             ))}
@@ -909,7 +933,7 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
                 </button>
                 {showReasoning && (
                   <div className="mt-2 bg-blue-900/10 border border-blue-500/10 rounded-lg p-3">
-                    <RAGReasoningDisplay reasoning={ragResponse!.rag_reasoning} language={language} />
+                    <RAGReasoningDisplay reasoning={ragResponse!.rag_reasoning} recommendedStage={ragResponse!.recommended_stage} language={language} />
                   </div>
                 )}
               </div>
@@ -942,19 +966,17 @@ export const UnifiedRetrievalPanel: React.FC<UnifiedRetrievalPanelProps> = ({
 // ============ Match Card (for full layout) ============
 
 function MatchCard({
-  match, idx, language, physicsMode, currentPhysics, textureLoading,
+  match, idx, language, physicsMode,
   onSelect, onExclude,
 }: {
   match: UnifiedMatchResult;
   idx: number;
   language: 'zh' | 'en';
   physicsMode: 'raw' | 'intrinsic';
-  currentPhysics: PhysicsParams | null;
-  textureLoading: boolean;
   onSelect: () => void;
   onExclude: () => void;
 }) {
-  const isBackend = match.similarity.backend_vector > 0;
+  const isBackend = match.similarity.vector > 0;
 
   return (
     <div
@@ -994,12 +1016,12 @@ function MatchCard({
       )}
 
       {/* Multi-dimensional similarity bars */}
-      <div className={`grid ${isBackend ? 'grid-cols-5' : 'grid-cols-4'} gap-2 mb-3`}>
-        {isBackend && <SimilarityBar label={language === 'zh' ? '向量' : 'Vector'} score={match.similarity.backend_vector} color="bg-cyan-500" />}
-        <SimilarityBar label={language === 'zh' ? '纹理' : 'Texture'} score={match.similarity.texture} color="bg-blue-500" loading={textureLoading && match.similarity.texture === undefined} />
+      <div className="grid grid-cols-5 gap-2 mb-3">
+        <SimilarityBar label={language === 'zh' ? '向量' : 'Vector'} score={match.similarity.vector} color="bg-cyan-500" />
+        <SimilarityBar label={language === 'zh' ? '纹理' : 'Texture'} score={match.similarity.texture} color="bg-blue-500" />
         <SimilarityBar label={language === 'zh' ? '语义' : 'Semantic'} score={match.similarity.semantic} color="bg-amber-500" />
-        <SimilarityBar label={language === 'zh' ? '形态' : 'Shape'} score={match.similarity.shape} color="bg-emerald-500" />
-        <SimilarityBar label={language === 'zh' ? '物理' : 'Physics'} score={match.similarity.physics} color="bg-indigo-500" />
+        <SimilarityBar label={language === 'zh' ? '形态' : 'Morph'} score={match.similarity.morphology} color="bg-emerald-500" />
+        <SimilarityBar label={language === 'zh' ? '物理' : 'Phys'} score={match.similarity.physical} color="bg-indigo-500" />
       </div>
 
       {/* Pathology tags */}

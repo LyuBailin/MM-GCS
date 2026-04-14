@@ -8,9 +8,14 @@ export const DATASET_2025_CROPPED_ROOT = path.resolve(process.cwd(), '../Gastric
 // Legacy / default roots (older naming)
 export const DATASET_ORIGINAL_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset');
 export const DATASET_CROPPED_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_Cropped');
-export const DATASET_2019_CROPPED_ROOT = path.resolve(process.cwd(), '../2019年直接手术/Cropped');
+// 2019 数据在本仓库根目录的 student_package_2019 / Gastric_Cancer_Dataset_2019_nac 下（带 original_images/roi_images 子目录）
+export const DATASET_2019_SURGERY_ROOT = path.resolve(process.cwd(), '../student_package_2019');
+export const DATASET_2019_NAC_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2019_nac');
+
+// 2024 数据集目录（如果未来补齐，可保持此处配置）
 export const DATASET_2024_CROPPED_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2024_Cropped');
-export const DATASET_2019_ROOT = path.resolve(process.cwd(), '../2019年直接手术');
+export const DATASET_2024_NAC_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2024_nac');
+export const DATASET_2024_SURGERY_ROOT = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2024');
 
 export type DatasetType = 'original' | 'cropped';
 export type CohortYear = '2019' | '2024' | '2025';
@@ -20,23 +25,23 @@ export function getDatasetPaths(dataset: DatasetType, cohortYear: CohortYear = '
   // 新辅助治疗数据路径
   if (treatmentType === 'nac') {
     if (cohortYear === '2019') {
-      const root = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2019_nac');
+      const root = DATASET_2019_NAC_ROOT;
       return {
         root,
-        images: path.join(root, 'images'),
+        images: path.join(root, dataset === 'cropped' ? 'roi_images' : 'original_images'),
         overlays: path.join(root, 'overlays'),
         overlaysTransparent: path.join(root, 'lymph_node_analysis'),
-        annotations: path.join(root, 'annotations')
+        annotations: path.join(root, 'annotations'),
       };
     }
     if (cohortYear === '2024') {
-      const root = path.resolve(process.cwd(), '../Gastric_Cancer_Dataset_2024_nac');
+      const root = DATASET_2024_NAC_ROOT;
       return {
         root,
         images: path.join(root, 'images'),
         overlays: path.join(root, 'overlays'),
         overlaysTransparent: path.join(root, 'lymph_node_analysis'),
-        annotations: path.join(root, 'annotations')
+        annotations: path.join(root, 'annotations'),
       };
     }
     if (cohortYear === '2025') {
@@ -47,35 +52,31 @@ export function getDatasetPaths(dataset: DatasetType, cohortYear: CohortYear = '
         images: path.join(root, 'images'),
         overlays: path.join(root, 'overlays'),
         overlaysTransparent: path.join(root, 'lymph_node_analysis'),
-        annotations: path.join(root, 'annotations')
+        annotations: path.join(root, 'annotations'),
       };
     }
   }
   
   // 直接手术数据路径
   if (cohortYear === '2019') {
-    const root = dataset === 'cropped'
-      ? DATASET_2019_CROPPED_ROOT
-      : path.resolve(process.cwd(), '../data/Gastric_Cancer_Dataset_2019');
+    const root = DATASET_2019_SURGERY_ROOT;
     return {
       root,
-      images: path.join(root, 'images'),
+      images: path.join(root, dataset === 'cropped' ? 'roi_images' : 'original_images'),
       overlays: path.join(root, 'overlays'),
       overlaysTransparent: path.join(root, 'lymph_node_analysis'),
-      annotations: path.join(root, 'annotations')
+      annotations: path.join(root, 'annotations'),
     };
   }
   
   if (cohortYear === '2024') {
-    const root = dataset === 'cropped'
-      ? DATASET_2024_CROPPED_ROOT
-      : path.resolve(process.cwd(), '../data/Gastric_Cancer_Dataset_2024');
+    const root = dataset === 'cropped' ? DATASET_2024_CROPPED_ROOT : DATASET_2024_SURGERY_ROOT;
     return {
       root,
       images: path.join(root, 'images'),
       overlays: path.join(root, 'overlays'),
       overlaysTransparent: path.join(root, 'lymph_node_analysis'),
-      annotations: path.join(root, 'annotations')
+      annotations: path.join(root, 'annotations'),
     };
   }
   
@@ -86,7 +87,7 @@ export function getDatasetPaths(dataset: DatasetType, cohortYear: CohortYear = '
     images: path.join(root, 'images'),
     overlays: path.join(root, 'overlays'),
     overlaysTransparent: path.join(root, 'lymph_node_analysis'),
-    annotations: path.join(root, 'annotations')
+    annotations: path.join(root, 'annotations'),
   };
 }
 

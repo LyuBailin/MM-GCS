@@ -28,12 +28,16 @@ _embedding_provider = 'local'
 _embedding_model = 'all-MiniLM-L6-v2'
 _text_embed_model = None
 _openai_client = None
+_hashing_vectorizer = None
+_force_hashing_warned = False
+_fallback_warned = False
 
 # 嵌入维度常量
 EMBEDDING_DIMS = {
     'all-MiniLM-L6-v2': 384,
     'text-embedding-3-small': 1536,
     'text-embedding-3-large': 3072,
+    'hashing': 384,
 }
 
 
@@ -72,6 +76,12 @@ def set_embedding_provider(provider: str, model: Optional[str] = None):
             logger.info(f"设置嵌入提供者为 OpenAI 模型: {model}")
         except ImportError:
             raise ImportError("需要安装 openai 库来使用 OpenAI 嵌入")
+    elif provider == 'hashing':
+        # Fully offline fallback embedding (no model downloads)
+        _embedding_model = 'hashing'
+        _text_embed_model = None
+        _openai_client = None
+        logger.info("设置嵌入提供者为 hashing（离线特征哈希嵌入）")
     else:
         raise ValueError(f"不支持的嵌入提供者: {provider}")
 
@@ -83,15 +93,75 @@ def _load_local_model():
         try:
             from sentence_transformers import SentenceTransformer
             logger.info(f"加载本地嵌入模型: {_embedding_model}")
-            _text_embed_model = SentenceTransformer(_embedding_model)
+            # Optional: avoid network by forcing local-only load
+            local_files_only = os.getenv("EMBEDDING_LOCAL_FILES_ONLY", "false").strip().lower() in ("1", "true", "yes", "y", "on")
+            if local_files_only:
+                try:
+                    _text_embed_model = SentenceTransformer(_embedding_model, local_files_only=True)
+                except TypeError:
+                    # Older versions may not support local_files_only kwarg
+                    _text_embed_model = SentenceTransformer(_embedding_model)
+            else:
+                _text_embed_model = SentenceTransformer(_embedding_model)
         except ImportError:
             raise ImportError("需要安装 sentence-transformers 库来使用本地嵌入模型")
     return _text_embed_model
 
 
+def _embed_hashing(texts: List[str]) -> np.ndarray:
+    """Offline embedding via feature hashing (char n-grams), deterministic and fast.
+
+    This is a fallback to keep the system runnable when transformer models
+    are unavailable (e.g., no network / no cached model).
+    """
+    global _hashing_vectorizer
+    dim = int(os.getenv("HASHING_EMBED_DIM", str(EMBEDDING_DIMS.get("hashing", 384))))
+
+    if not texts:
+        return np.zeros((0, dim), dtype=np.float32)
+    if all(not (t or "").strip() for t in texts):
+        return np.zeros((len(texts), dim), dtype=np.float32)
+
+    if _hashing_vectorizer is None:
+        from sklearn.feature_extraction.text import HashingVectorizer
+
+        _hashing_vectorizer = HashingVectorizer(
+            n_features=dim,
+            alternate_sign=False,
+            analyzer="char",
+            ngram_range=(2, 4),
+            norm=None,
+        )
+
+    valid_texts = [t.strip() if t else "" for t in texts]
+    X = _hashing_vectorizer.transform(valid_texts)
+    arr = X.toarray().astype(np.float32)
+    # L2 normalize
+    norms = np.linalg.norm(arr, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    arr = arr / norms
+    return arr
+
+
 def _embed_local(texts: List[str]) -> np.ndarray:
     """使用本地模型生成嵌入"""
-    model = _load_local_model()
+    global _force_hashing_warned, _fallback_warned
+    if os.getenv("EMBEDDING_FORCE_HASHING", "false").strip().lower() in ("1", "true", "yes", "y", "on"):
+        if not _force_hashing_warned:
+            logger.warning("EMBEDDING_FORCE_HASHING enabled; using hashing embedding fallback.")
+            _force_hashing_warned = True
+        return _embed_hashing(texts)
+
+    try:
+        model = _load_local_model()
+    except Exception as e:
+        fallback = os.getenv("EMBEDDING_FALLBACK", "hashing").strip().lower()
+        if fallback == "hashing":
+            if not _fallback_warned:
+                logger.warning("本地嵌入模型加载失败，将使用 hashing 兜底嵌入: %s", e)
+                _fallback_warned = True
+            return _embed_hashing(texts)
+        raise
     
     # 处理空文本列表
     if not texts or all(not t.strip() for t in texts):
@@ -158,12 +228,16 @@ def embed_texts(texts: List[str]) -> np.ndarray:
         return _embed_local(texts)
     elif _embedding_provider == 'openai':
         return _embed_openai(texts)
+    elif _embedding_provider == 'hashing':
+        return _embed_hashing(texts)
     else:
         raise ValueError(f"未知的嵌入提供者: {_embedding_provider}")
 
 
 def get_embedding_dim() -> int:
     """获取当前嵌入维度"""
+    if _embedding_provider == "hashing":
+        return int(os.getenv("HASHING_EMBED_DIM", str(EMBEDDING_DIMS.get("hashing", 384))))
     return EMBEDDING_DIMS.get(_embedding_model, 384)
 
 
@@ -179,6 +253,11 @@ def get_embedding_provider() -> str:
 
 # 初始化默认提供者（本地）
 try:
-    set_embedding_provider('local')
+    env_provider = os.getenv("EMBEDDING_PROVIDER", "").strip().lower()
+    env_model = os.getenv("EMBEDDING_MODEL")
+    if env_provider:
+        set_embedding_provider(env_provider, model=env_model)
+    else:
+        set_embedding_provider('local')
 except Exception as e:
     logger.warning(f"初始化本地嵌入模型失败: {e}，将在首次调用时尝试加载")

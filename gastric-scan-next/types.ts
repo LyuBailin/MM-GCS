@@ -142,11 +142,11 @@ export interface UnifiedMatchResult {
   patient_id: string;
   similarity: {
     total: number;            // Final fused score 0-100
-    backend_vector: number;   // Backend cosine similarity 0-100
-    texture?: number;         // Client aHash 0-100
-    semantic?: number;        // Client concept features 0-100
-    shape?: number;           // Client tumor dimensions 0-100
-    physics?: number;         // Client ultrasound params 0-100
+    vector: number;           // Backend numeric-vector similarity 0-100
+    semantic?: number;        // Backend ultrasoundReport semantic similarity 0-100
+    texture?: number;         // Backend texture similarity 0-100
+    morphology?: number;      // Backend morphology similarity 0-100
+    physical?: number;        // Backend physical similarity 0-100
   };
   clinical_metadata: Record<string, unknown>;
   rag_stage?: string;
@@ -156,6 +156,15 @@ export interface UnifiedMatchResult {
   physics?: { DR: number | null; Gain: number | null; Freq: number | null; MI: number | null } | null;
 }
 
+export type SimilarityBreakdown = {
+  vector?: number;      // 0-1
+  semantic?: number;    // 0-1
+  texture?: number;     // 0-1
+  morphology?: number;  // 0-1
+  physical?: number;    // 0-1
+  final?: number;       // 0-1
+};
+
 /**
  * Unified retrieval API response from /rag/unified-retrieve
  */
@@ -164,7 +173,7 @@ export interface UnifiedRetrievalResponse {
   similar_cases: Array<{
     patient_id: string;
     similarity: number;
-    metadata: Record<string, unknown>;
+    metadata: Record<string, unknown> & { similarity_breakdown?: SimilarityBreakdown };
   }>;
   rag_reasoning: string;
   recommended_stage: string;

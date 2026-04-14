@@ -16,6 +16,10 @@ msc_img_dataset.zip
 clinical_tables_anonymized.zip
 .env
 /tests/
+outputs/
+student_package_2019/
+/*.py
+/*.md
 放化疗/
 直接手术/
 胃癌勾画新辅助治疗/
@@ -26,9 +30,16 @@ splits/
 *.dcm
 .DS_Store
 *.log
+*.json
+*.identifier
+*.jpg
+*.zip
 
 
 # Video files
 胃癌视频/
 video_convert.log
 *.wmv
+*.json:Zone.Identifier
+*.jpg:Zone.Identifier
+*.cpython-312.pyc

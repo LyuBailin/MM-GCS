@@ -4,6 +4,36 @@ import fs from 'fs';
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 
+function toPosixPath(p: string) {
+  return p.split(path.sep).join('/');
+}
+
+function listFilesRecursive(dir: string, extensionLower: string): string[] {
+  const results: string[] = [];
+  if (!fs.existsSync(dir)) return results;
+
+  const walk = (currentDir: string) => {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (entry.isFile() && entry.name.toLowerCase().endsWith(extensionLower)) {
+        results.push(toPosixPath(path.relative(dir, fullPath)));
+      }
+    }
+  };
+
+  walk(dir);
+  return results;
+}
+
+function encodePathSegments(posixRelativePath: string) {
+  return posixRelativePath.split('/').map(encodeURIComponent).join('/');
+}
+
 // Video index cache
 const videoIndexCache: Record<string, any[]> | null = null;
 const videoIndexLoadTime = 0;
@@ -86,7 +116,9 @@ export async function GET(request: NextRequest) {
     const paths = getDatasetPaths(dataset, cohortYear, treatmentType);
 
     if (!fs.existsSync(paths.images)) {
-      return NextResponse.json({ error: 'Dataset directory not found' }, { status: 404 });
+      // 某些 cohort 在本环境可能没有落地数据目录（例如 2024）。
+      // 为了避免前端被 404 打断，返回空数组即可。
+      return NextResponse.json([]);
     }
 
     // Load Clinical Data based on cohort year and treatment type
@@ -101,25 +133,17 @@ export async function GET(request: NextRequest) {
         console.warn("Failed to load clinical data", e);
     }
 
-    const files = fs.readdirSync(paths.images);
-    const jpgFiles = files.filter(file => file.toLowerCase().endsWith('.jpg'));
+    const jpgFiles = listFilesRecursive(paths.images, '.jpg');
 
     // Filter files based on treatment type for 2025
     let filteredFiles = jpgFiles;
     if (cohortYear === '2025') {
       if (treatmentType === 'nac') {
         // Only include Chemo files for NAC
-        filteredFiles = jpgFiles.filter(f => f.startsWith('Chemo_'));
+        filteredFiles = jpgFiles.filter(f => path.basename(f).startsWith('Chemo_'));
       } else {
         // Only include Surgery files for surgery
-        filteredFiles = jpgFiles.filter(f => f.startsWith('Surgery_'));
-      }
-    } else {
-      // For 2019 and 2024, filter based on filename prefix
-      if (treatmentType === 'nac') {
-        filteredFiles = jpgFiles.filter(f => f.startsWith('NAC_'));
-      } else {
-        filteredFiles = jpgFiles.filter(f => f.startsWith('Surgery_'));
+        filteredFiles = jpgFiles.filter(f => path.basename(f).startsWith('Surgery_'));
       }
     }
 
@@ -130,63 +154,67 @@ export async function GET(request: NextRequest) {
 
     try {
         if (fs.existsSync(paths.overlays)) {
-            const files = fs.readdirSync(paths.overlays);
-            files.forEach(f => availableOverlays.add(f));
+            listFilesRecursive(paths.overlays, '.jpg').forEach(f => availableOverlays.add(f));
         }
     } catch (e) { console.warn("Failed to list overlays directory", e); }
 
     try {
         if (fs.existsSync(paths.overlaysTransparent)) {
-            const files = fs.readdirSync(paths.overlaysTransparent);
-            files.forEach(f => availableTransparentOverlays.add(f));
+            listFilesRecursive(paths.overlaysTransparent, '.jpg').forEach(f => availableTransparentOverlays.add(f));
         }
     } catch (e) { console.warn("Failed to list transparent overlays directory", e); }
     
     try {
         if (fs.existsSync(paths.annotations)) {
-            const files = fs.readdirSync(paths.annotations);
-            files.forEach(f => availableAnnotations.add(f));
+            listFilesRecursive(paths.annotations, '.json').forEach(f => availableAnnotations.add(f));
         }
     } catch (e) { console.warn("Failed to list annotations directory", e); }
 
     // Load video index
     const videoIndex = loadVideoIndex();
 
-    const patients = filteredFiles.map(filename => {
+    const patients = filteredFiles.map(relativeFilename => {
+      const filename = toPosixPath(relativeFilename);
+      const baseFilename = path.basename(filename);
       // Filename format for 2025: Group_Phase_PatientID.jpg or Group_Phase_PatientID (X).jpg
       // Filename format for 2019: Surgery_2019_1-1-2(13).jpg
-      const nameParts = filename.split('_');
+      const nameParts = baseFilename.split('_');
       let group = nameParts[0] || "Unknown";
       let phase = nameParts.length > 1 ? nameParts[1] : "Unknown";
       let pureId = "";
       
       if (cohortYear === '2019' || cohortYear === '2024') {
-          // 2019/2024年格式: Surgery_2019_1-800-6.jpg 或 NAC_2019_1-437-1.jpg 或 Surgery_2024_1-1375062-3.jpg
-          // 判断是直接手术还是新辅助治疗
-          if (nameParts[0] === 'NAC') {
-              group = "NAC";
-          } else {
-              group = "Surgery";
-          }
-          phase = cohortYear;
-          
-          // 提取ID部分: "1-800-6.jpg" 或 "1-437-1.jpg"
-          let idPart = nameParts.length > 2 ? nameParts.slice(2).join('_') : nameParts[nameParts.length-1];
-          idPart = idPart.replace(/\.jpg$/i, ''); // 移除扩展名
-          idPart = idPart.replace(/\([^)]*\)/g, ''); // 移除括号内容，如 "(15)"
-          
-          // 提取病人ID
-          const parts = idPart.split('-');
-          if (parts.length >= 3) {
-              // 新格式: "1-800-6" -> 取中间 "800" (病人ID)
+          // 2019/2024 可能有两种命名：
+          // 1) legacy: Surgery_2019_1-800-6.jpg / NAC_2019_1-437-1.jpg
+          // 2) student package: T1/GC2019-280_05.jpg （目录名是分期桶）
+          group = treatmentType === 'nac' ? "NAC" : "Surgery";
+          const dirName = path.posix.dirname(filename);
+          const phaseCandidate = dirName && dirName !== '.' ? dirName.split('/')[0] : '';
+          phase = /^T\d/i.test(phaseCandidate) ? phaseCandidate : cohortYear;
+
+          // Legacy naming
+          if (nameParts[0] === 'NAC' || nameParts[0] === 'Surgery') {
+            let idPart = nameParts.length > 2 ? nameParts.slice(2).join('_') : nameParts[nameParts.length - 1];
+            idPart = idPart.replace(/\.jpg$/i, '');
+            idPart = idPart.replace(/\([^)]*\)/g, '');
+            const parts = idPart.split('-');
+            if (parts.length >= 3) {
               pureId = parts[1];
-          } else if (parts.length === 2) {
-              // 旧格式: "127-3" -> 取第一个 "127" (可能是病人ID，也可能是队列-序列)
-              // 这里需要根据实际情况判断，暂时取第一个
+            } else if (parts.length === 2) {
               pureId = parts[0];
+            } else {
+              pureId = parts[0];
+            }
           } else {
-              // 单个数字
-              pureId = parts[0];
+            // Student package naming: GC2019-280_05.jpg -> 280
+            const m = baseFilename.match(/GC\d{4}-(\d+)/i);
+            if (m) {
+              // Normalize to match clinical JSON keys (no leading zeros): "001" -> "1"
+              pureId = String(parseInt(m[1], 10));
+            } else {
+              const fallback = baseFilename.replace(/\.jpg$/i, '').replace(/\([^)]*\)/g, '');
+              pureId = fallback;
+            }
           }
       } else {
           // 2025年格式: Group_Phase_PatientID.jpg
@@ -210,16 +238,16 @@ export async function GET(request: NextRequest) {
       }
       
       // Encode filename for URL (handle special characters like parentheses)
-      const encodedFilename = encodeURIComponent(filename);
+      const encodedFilename = encodePathSegments(filename);
       
       // Determine overlay filenames
       // Try exact case replacement first
-      const overlayFilename = filename.replace(".jpg", "_overlay.jpg");
+      const overlayFilename = filename.replace(/\.jpg$/i, "_overlay.jpg");
       // If not found, try case-insensitive replacement if needed, or just stick to standard naming convention
       
-      const encodedOverlayFilename = encodeURIComponent(overlayFilename);
-      const jsonFilename = filename.replace(".jpg", ".json");
-      const encodedJsonFilename = encodeURIComponent(jsonFilename);
+      const encodedOverlayFilename = encodePathSegments(overlayFilename);
+      const jsonFilename = filename.replace(/\.jpg$/i, ".json");
+      const encodedJsonFilename = encodePathSegments(jsonFilename);
       
       // Check file existence
       const hasOverlay = availableOverlays.has(overlayFilename);
@@ -231,7 +259,7 @@ export async function GET(request: NextRequest) {
 
       return {
         id: filename,
-        id_short: filename.replace(".jpg", ""), 
+        id_short: baseFilename.replace(/\.jpg$/i, ""),
         patient_id: pureId,
         group,
         phase,

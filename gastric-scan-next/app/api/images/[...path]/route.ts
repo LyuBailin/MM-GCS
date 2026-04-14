@@ -15,26 +15,33 @@ export async function GET(
   const cohortYear: CohortYear = (cohortYearParam === '2019') ? '2019' : (cohortYearParam === '2024') ? '2024' : '2025';
   const treatmentType: TreatmentType = (treatmentTypeParam === 'nac') ? 'nac' : 'surgery';
   
-  // Expecting: [dataset, type, filename] e.g. /api/images/original/images/file.jpg
-  // Or fallback: [type, filename] (default to original)
+  // Expecting: [dataset, type, ...filePath] e.g. /api/images/original/images/file.jpg
+  // Also supports nested paths: /api/images/original/images/T1/file.jpg
+  // Or fallback: [type, ...filePath] (default to original)
   
   let dataset: DatasetType = 'original';
   let type = '';
-  let filename = '';
+  let fileSegments: string[] = [];
 
-  if (pathSegments && pathSegments.length === 3) {
-      // New format: /api/images/[dataset]/[type]/[filename]
-      const ds = pathSegments[0];
-      if (ds === 'original' || ds === 'cropped') {
-          dataset = ds as DatasetType;
-      }
-      type = pathSegments[1];
-      filename = pathSegments[2];
-  } else if (pathSegments && pathSegments.length === 2) {
-      // Old format fallback: /api/images/[type]/[filename]
-      type = pathSegments[0];
-      filename = pathSegments[1];
+  if (!pathSegments || pathSegments.length < 2) {
+    return NextResponse.json({ error: 'Invalid path' }, { status: 400 });
+  }
+
+  if (pathSegments.length >= 3) {
+    // New format: /api/images/[dataset]/[type]/[...filePath]
+    const ds = pathSegments[0];
+    if (ds === 'original' || ds === 'cropped') {
+      dataset = ds as DatasetType;
+    }
+    type = pathSegments[1];
+    fileSegments = pathSegments.slice(2);
   } else {
+    // Old format fallback: /api/images/[type]/[filename]
+    type = pathSegments[0];
+    fileSegments = pathSegments.slice(1);
+  }
+
+  if (!type || fileSegments.length === 0) {
     return NextResponse.json({ error: 'Invalid path' }, { status: 400 });
   }
 
@@ -59,24 +66,30 @@ export async function GET(
   }
 
   // Security check: prevent directory traversal
-  // Decode URL-encoded filename (e.g., %2813%29 -> (13))
-  const decodedFilename = decodeURIComponent(filename);
-  const safeFilename = path.basename(decodedFilename);
-  const filePath = path.join(targetDir, safeFilename);
+  // Decode URL-encoded segments (e.g., %2813%29 -> (13))
+  const decodedSegments = fileSegments.map(seg => decodeURIComponent(seg));
+  const relativePath = path.join(...decodedSegments);
+  const resolvedTargetDir = path.resolve(targetDir);
+  const filePath = path.resolve(resolvedTargetDir, relativePath);
+
+  if (filePath !== resolvedTargetDir && !filePath.startsWith(resolvedTargetDir + path.sep)) {
+    return NextResponse.json({ error: 'Invalid path' }, { status: 400 });
+  }
 
   if (!fs.existsSync(filePath)) {
-      return NextResponse.json({ error: `File not found: ${safeFilename}`, path: filePath }, { status: 404 });
+      return NextResponse.json({ error: `File not found`, path: filePath }, { status: 404 });
   }
 
   const fileBuffer = fs.readFileSync(filePath);
   
   // Determine Content-Type
   let contentType = 'application/octet-stream';
-  if (filename.toLowerCase().endsWith('.jpg') || filename.toLowerCase().endsWith('.jpeg')) {
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
     contentType = 'image/jpeg';
-  } else if (filename.toLowerCase().endsWith('.png')) {
+  } else if (lower.endsWith('.png')) {
     contentType = 'image/png';
-  } else if (filename.toLowerCase().endsWith('.json')) {
+  } else if (lower.endsWith('.json')) {
     contentType = 'application/json';
   }
 

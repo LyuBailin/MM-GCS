@@ -3,6 +3,7 @@ openai>=1.3.0                          # OpenAI API
 anthropic>=0.7.0                       # Anthropic API (可选)
 langchain>=0.1.0                       # LLM框架
 langchain-openai>=0.0.5
+tavily-python>=0.1.0                   # Tavily API 客户端
 
 # 向量数据库
 chromadb>=0.4.0                        # 向量存储
