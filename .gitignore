@@ -72,16 +72,19 @@ Thumbs.db
 *.rar
 
 # ============================================
-# Images (except in specific display folders)
+# Images (keep only specific display images)
 # ============================================
+# Ignore all images by default
 *.png
 *.jpg
 *.jpeg
-!.outputs/fig__*.png
-!.outputs/fig__*.jpg
-!.outputs/figure_*.png
-!.docs/figure_code/*.png
-!.docs/outputs/*.png
+
+# But keep specific presentation figures
+!docs/figure_code/fig__*.png
+!docs/outputs/fig__*.png
+!docs/outputs/figure_*.png
+!outputs/fig__*.png
+!outputs/figure_*.png
 
 # ============================================
 # Dataset Directories
