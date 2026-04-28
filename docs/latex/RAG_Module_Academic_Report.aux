@@ -1,0 +1,124 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{ajani_2022_nccn}
+\citation{lewis_2020_rag}
+\citation{chia_2023_contrastive}
+\citation{asai_2023_selfrag}
+\citation{yan_2024_crag}
+\citation{singh_2025_agentic_rag}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{2}{section.1}\protected@file@percent }
+\newlabel{sec:introduction}{{1}{2}{Introduction}{section.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Related Work}{2}{subsection.1.1}\protected@file@percent }
+\newlabel{sec:related-work}{{1.1}{2}{Related Work}{subsection.1.1}{}}
+\citation{park_2022_generative_agents}
+\citation{li_2023_camel}
+\citation{chen_2023_rise_llm_agents}
+\citation{li_2023_survey_llm_agents}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {1.1.1}RAG Enhancement and Self-Correction}{3}{subsubsection.1.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {1.1.2}LLM-Based Autonomous Agents for Medical Reasoning}{3}{subsubsection.1.1.2}\protected@file@percent }
+\citation{chia_2023_contrastive}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {1.1.3}Multimodal Fusion for Cancer Staging}{4}{subsubsection.1.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Methods}{5}{section.2}\protected@file@percent }
+\newlabel{sec:methods}{{2}{5}{Methods}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Overall Framework}{5}{subsection.2.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Overall architecture of the MM-GCS multimodal gastric cancer staging system. The system adopts a five-layer architecture consisting of application layer, API layer, data layer, processing layer, and output layer, with the RAG module as the core processing component.}}{5}{figure.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:architecture}{{1}{5}{Overall architecture of the MM-GCS multimodal gastric cancer staging system. The system adopts a five-layer architecture consisting of application layer, API layer, data layer, processing layer, and output layer, with the RAG module as the core processing component}{figure.caption.1}{}}
+\citation{haralick_1973_textural}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Multimodal Retrieval Layer}{6}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.2.1}Five-Dimensional Feature Space}{6}{subsubsection.2.2.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Five-Dimensional Similarity Retrieval Configuration}}{6}{table.caption.2}\protected@file@percent }
+\newlabel{tab:five-dim}{{1}{6}{Five-Dimensional Similarity Retrieval Configuration}{table.caption.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Five-dimensional similarity retrieval weight distribution. The vector dimension (60\%) dominates, while semantic, texture, morphology, and physical dimensions each contribute 10\%.}}{7}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:five-dim-weights}{{2}{7}{Five-dimensional similarity retrieval weight distribution. The vector dimension (60\%) dominates, while semantic, texture, morphology, and physical dimensions each contribute 10\%}{figure.caption.3}{}}
+\newlabel{eq:five-dim-similarity}{{1}{7}{Five-Dimensional Feature Space}{equation.2.1}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.2.2}Dynamic Weight Adjustment}{7}{subsubsection.2.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.2.3}ChromaDB Multi-Collection Retrieval}{7}{subsubsection.2.2.3}\protected@file@percent }
+\citation{robertson_2009_probabilistic}
+\citation{xiao_2023_flagembedding}
+\citation{carbonell_1998_mmr}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Reranking Pipeline}{8}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.3.1}BM25 Coarse Ranking}{8}{subsubsection.2.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.3.2}Cross-Encoder Refinement}{8}{subsubsection.2.3.2}\protected@file@percent }
+\newlabel{eq:rerank-score}{{2}{8}{Cross-Encoder Refinement}{equation.2.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}MMR Diversity-Aware Filtering}{8}{subsection.2.4}\protected@file@percent }
+\citation{chia_2023_contrastive}
+\newlabel{eq:mmr}{{3}{9}{MMR Diversity-Aware Filtering}{equation.2.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}LangGraph Multi-Round Reasoning Engine}{9}{subsection.2.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.6}Contrastive Chain-of-Thought Prompting Strategy}{9}{subsection.2.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces State diagram of the LangGraph-powered multi-round reasoning engine. The engine iteratively refines the staging result by retrieving additional information until the confidence score reaches $0.9$ or the maximum iteration limit ($5$) is reached.}}{10}{figure.caption.4}\protected@file@percent }
+\newlabel{fig:langgraph-state}{{3}{10}{State diagram of the LangGraph-powered multi-round reasoning engine. The engine iteratively refines the staging result by retrieving additional information until the confidence score reaches $0.9$ or the maximum iteration limit ($5$) is reached}{figure.caption.4}{}}
+\citation{xiao_2023_flagembedding}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.7}LLM Provider Abstraction}{11}{subsection.2.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.8}Implementation Configuration Details}{11}{subsection.2.8}\protected@file@percent }
+\citation{ajani_2022_nccn}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.9}Offline Degradation and Fallback Strategies}{12}{subsection.2.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Experimental Results and Analysis}{12}{section.3}\protected@file@percent }
+\newlabel{sec:experiments}{{3}{12}{Experimental Results and Analysis}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Dataset and Experimental Setup}{12}{subsection.3.1}\protected@file@percent }
+\citation{xiao_2023_flagembedding}
+\citation{haralick_1973_textural}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Baseline Comparison}{13}{subsection.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Single-Modality and Multi-Modal Retrieval Comparison on 40-Query Evaluation Set. Best results in each column are \textbf  {bold}.}}{14}{table.caption.5}\protected@file@percent }
+\newlabel{tab:baseline}{{2}{14}{Single-Modality and Multi-Modal Retrieval Comparison on 40-Query Evaluation Set. Best results in each column are \textbf {bold}}{table.caption.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Effect of diversity alpha ($\lambda $) on retrieval precision (P@5) and mean average precision (mAP). P@5 peaks at $\lambda =0.0$ ($0.140$), while a conservative $\lambda =0.3$ achieves a balanced trade-off between precision and case diversity in the multi-modal configuration.}}{14}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:ablation-diversity}{{4}{14}{Effect of diversity alpha ($\lambda $) on retrieval precision (P@5) and mean average precision (mAP). P@5 peaks at $\lambda =0.0$ ($0.140$), while a conservative $\lambda =0.3$ achieves a balanced trade-off between precision and case diversity in the multi-modal configuration}{figure.caption.6}{}}
+\citation{robertson_2009_probabilistic}
+\citation{carbonell_1998_mmr}
+\citation{carbonell_1998_mmr}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces P@5 (Precision at 5) comparison across single-modality baselines and MM-GCS multi-modal configurations on the 40-query evaluation set. Vector-Only Retrieval achieves the highest P@5 (0.140), followed by MM-GCS Multimodal Conservative (0.135).}}{15}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:p5-comparison}{{5}{15}{P@5 (Precision at 5) comparison across single-modality baselines and MM-GCS multi-modal configurations on the 40-query evaluation set. Vector-Only Retrieval achieves the highest P@5 (0.140), followed by MM-GCS Multimodal Conservative (0.135)}{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Ablation Studies}{15}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.3.1}Reranking Pipeline Ablation}{15}{subsubsection.3.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.3.2}Diversity Alpha Sweep}{15}{subsubsection.3.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Reranking Pipeline Ablation and Diversity Sweep on 40-Query Evaluation Set.}}{16}{table.caption.8}\protected@file@percent }
+\newlabel{tab:rerank-ablation}{{3}{16}{Reranking Pipeline Ablation and Diversity Sweep on 40-Query Evaluation Set}{table.caption.8}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.3.3}LLM Reasoning Module Ablation}{16}{subsubsection.3.3.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces LLM Reasoning Module Ablation on 40-Query Evaluation Set. The Contrastive CoT with anchor cases achieves the highest T-Accuracy and TNM-Accuracy, demonstrating the incremental benefit of the contrastive prompting strategy over standard CoT and pure KNN voting.}}{16}{table.caption.9}\protected@file@percent }
+\newlabel{tab:llm-ablation}{{4}{16}{LLM Reasoning Module Ablation on 40-Query Evaluation Set. The Contrastive CoT with anchor cases achieves the highest T-Accuracy and TNM-Accuracy, demonstrating the incremental benefit of the contrastive prompting strategy over standard CoT and pure KNN voting}{table.caption.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Error Analysis}{16}{subsection.3.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces T-Stage Confusion Matrix for MM-GCS Default Configuration on 40-Query Evaluation Set. Diagonal entries (bold) indicate correct predictions. Row totals represent the number of ground-truth cases per T-stage; column totals represent the number of predicted cases per T-stage.}}{17}{table.caption.10}\protected@file@percent }
+\newlabel{tab:confusion-matrix}{{5}{17}{T-Stage Confusion Matrix for MM-GCS Default Configuration on 40-Query Evaluation Set. Diagonal entries (bold) indicate correct predictions. Row totals represent the number of ground-truth cases per T-stage; column totals represent the number of predicted cases per T-stage}{table.caption.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Clinical Case Studies}{18}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.5.1}Case 1: Early-Stage T1 Gastric Cancer}{18}{subsubsection.3.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.5.2}Case 2: Advanced T3 Gastric Cancer with Diagnostic Ambiguity}{18}{subsubsection.3.5.2}\protected@file@percent }
+\citation{rudin_2019_stop}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Discussion}{19}{section.4}\protected@file@percent }
+\newlabel{sec:discussion}{{4}{19}{Discussion}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Interpretation of Results}{19}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Clinical Significance}{20}{subsection.4.2}\protected@file@percent }
+\citation{asai_2023_selfrag}
+\citation{yan_2024_crag}
+\citation{singh_2025_agentic_rag}
+\citation{chia_2023_contrastive}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Comparison with Related Work}{21}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Limitations and Threats to Validity}{21}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Future Roadmap}{22}{subsection.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Conclusion}{23}{section.5}\protected@file@percent }
+\newlabel{sec:conclusion}{{5}{23}{Conclusion}{section.5}{}}
+\citation{lewis_2020_rag}
+\citation{chia_2023_contrastive}
+\citation{carbonell_1998_mmr}
+\citation{haralick_1973_textural}
+\citation{robertson_2009_probabilistic}
+\citation{xiao_2023_flagembedding}
+\bibstyle{apalike}
+\bibdata{refs/references}
+\bibcite{ajani_2022_nccn}{{1}{2022}{{Ajani et~al.}}{{}}}
+\bibcite{asai_2023_selfrag}{{2}{2023}{{Asai et~al.}}{{}}}
+\bibcite{carbonell_1998_mmr}{{3}{1998}{{Carbonell and Goldstein}}{{}}}
+\bibcite{chen_2023_rise_llm_agents}{{4}{2023}{{Chenxu et~al.}}{{}}}
+\bibcite{chia_2023_contrastive}{{5}{2023}{{Chia et~al.}}{{}}}
+\bibcite{haralick_1973_textural}{{6}{1973}{{Haralick et~al.}}{{}}}
+\bibcite{lewis_2020_rag}{{7}{2020}{{Lewis et~al.}}{{}}}
+\bibcite{li_2023_survey_llm_agents}{{8}{2023a}{{Li et~al.}}{{}}}
+\bibcite{li_2023_camel}{{9}{2023b}{{Li et~al.}}{{}}}
+\bibcite{park_2022_generative_agents}{{10}{2022}{{Park et~al.}}{{}}}
+\bibcite{robertson_2009_probabilistic}{{11}{2009}{{Robertson and Zaragoza}}{{}}}
+\bibcite{rudin_2019_stop}{{12}{2019}{{Rudin}}{{}}}
+\bibcite{singh_2025_agentic_rag}{{13}{2025}{{Singh et~al.}}{{}}}
+\bibcite{xiao_2023_flagembedding}{{14}{2023}{{Xiong et~al.}}{{}}}
+\bibcite{yan_2024_crag}{{15}{2024}{{Yan et~al.}}{{}}}
+\gdef \@abspage@last{27}

@@ -1,18 +1,24 @@
-from fastapi import FastAPI, APIRouter, HTTPException, status
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import Any, Dict, List, Optional
-from pathlib import Path
+"""
+Module: rag.py
+Description: FastAPI router for RAG (Retrieval-Augmented Generation) endpoints.
+Provides endpoints for retrieving similar cases, unified retrieval, and vector DB management.
+"""
+
 import os
 import logging
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 try:
     from api.patient_id import extract_longest_id
 except ImportError:  # pragma: no cover
     from patient_id import extract_longest_id
 
-# 尝试导入 RAG 相关模块
 try:
     from api.rag_reasoning import RAGReasoningEngine
 except ImportError:
@@ -22,17 +28,8 @@ except ImportError:
         RAGReasoningEngine = None
         logging.warning("RAGReasoningEngine not available. RAG endpoints will be disabled.")
 
-# try:
-#     from api.explainable_api import app as explainable_app
-# except ImportError:
-#     try:
-#         from explainable_api import app as explainable_app
-#     except ImportError:
-#         explainable_app = None
-#         logging.warning("Explainable API not available.")
-
-# 配置日志
-handler = RotatingFileHandler('app.log', maxBytes=10*1024*1024, backupCount=5)
+# Configure logging
+handler = RotatingFileHandler('app.log', maxBytes=10 * 1024 * 1024, backupCount=5)
 formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 handler.setFormatter(formatter)
 
@@ -527,16 +524,6 @@ if rag_engine is not None:
     logger.info("RAG endpoints enabled at /rag/*")
 else:
     logger.warning("RAG endpoints disabled - RAGReasoningEngine not available")
-
-# # 挂载可解释性 API
-# if explainable_app is not None:
-#     # 提取可解释性 API 的路由并注册到主应用
-#     for route in explainable_app.routes:
-#         if hasattr(route, "path") and not route.path.startswith("/rag"):
-#             app.routes.append(route)
-#     logger.info("Explainable API endpoints enabled")
-# else:
-#     logger.warning("Explainable API endpoints disabled")
 
 
 @app.get("/")

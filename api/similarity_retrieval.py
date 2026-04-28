@@ -1,3 +1,8 @@
+"""
+Module: similarity_retrieval.py
+Description: Multi-modal similarity retrieval with semantic, texture, morphology, and physical dimensions.
+"""
+
 from __future__ import annotations
 
 import json
@@ -5,6 +10,7 @@ import logging
 import os
 import sys
 from dataclasses import dataclass
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -25,10 +31,7 @@ except ImportError:  # pragma: no cover
     from embeddings import embed_texts, get_embedding_dim, get_embedding_model_name
     from vector_db import PatientVectorDB
 
-
-# Logging (align with other api modules writing to app.log)
-from logging.handlers import RotatingFileHandler
-
+# Configure logger (align with other api modules writing to app.log)
 _handler = RotatingFileHandler("app.log", maxBytes=10 * 1024 * 1024, backupCount=5)
 _formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 _handler.setFormatter(_formatter)

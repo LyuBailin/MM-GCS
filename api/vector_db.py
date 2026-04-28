@@ -1,16 +1,22 @@
+"""
+Module: vector_db.py
+Description: Patient vector database management using ChromaDB for similarity search.
+"""
+
+import json
+import logging
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import StandardScaler
+
 try:
     import chromadb
 except ImportError:  # pragma: no cover
     chromadb = None
-import numpy as np
-from pathlib import Path
-import json
-import pandas as pd
-from sklearn.preprocessing import StandardScaler
-import logging
 
-
-# 配置日志
+# Configure logger
 logger = logging.getLogger(__name__)
 
 # 特征权重配置（方案四：动态模态权重重构）

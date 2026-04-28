@@ -1,0 +1,126 @@
+% \documentclass[12pt,a4paper]{article}
+
+% \usepackage[utf8]{inputenc}
+% \usepackage[T1]{fontenc}
+% \usepackage{amsmath,amssymb,amsfonts}
+% \usepackage{graphicx}
+% \usepackage{hyperref}
+% \usepackage{booktabs}
+% \usepackage{algorithm}
+% \usepackage[noend]{algpseudocode}
+% \usepackage{caption}
+% \usepackage{subcaption}
+% \usepackage{url}
+
+% \hypersetup{
+%     colorlinks=true,
+%     linkcolor=blue,
+%     citecolor=blue,
+%     urlcolor=blue
+% }
+
+\documentclass[12pt,a4paper]{article}
+
+% --------------------------
+% 1. 字符编码与字体（兼容中英文）
+% --------------------------
+\usepackage[utf8]{inputenc}    % UTF-8 编码（仅 pdfLaTeX 需要）
+\usepackage[T1]{fontenc}       % 字体编码（支持西欧字符）
+\usepackage{lmodern}           % 优化的 Latin Modern 字体（替代默认字体）
+% 若需写中文，推荐使用 XeLaTeX 编译，并添加：
+% \usepackage{ctex}             % 中文支持（需 XeLaTeX/LuaLaTeX）
+
+% --------------------------
+% 2. 页面布局与间距（学术规范核心）
+% --------------------------
+\usepackage{geometry}          % 页边距设置
+\geometry{
+    left=2.5cm, right=2.5cm,  % 左右边距（通常 2.5-3cm）
+    top=2.5cm, bottom=2.5cm   % 上下边距
+}
+
+\usepackage{setspace}          % 行距设置
+\onehalfspacing                % 1.5 倍行距（学术论文常用）
+% \doublespacing               % 双倍行距（部分期刊要求）
+
+\usepackage{parskip}           % 段落间距（自动调整段前空、段后空）
+\setlength{\parindent}{2em}    % 段落首行缩进 2 字符
+
+% --------------------------
+% 3. 数学与符号（保持原样，补充优化）
+% --------------------------
+\usepackage{amsmath,amssymb,amsfonts}  % AMS 数学宏包
+\usepackage{mathtools}         % 补充 amsmath 的工具（可选但推荐）
+
+% --------------------------
+% 4. 图表与算法（优化标题格式）
+% --------------------------
+\usepackage{graphicx}          % 插图支持
+\usepackage{booktabs}          % 三线表（学术表格规范）
+\usepackage{algorithm}         % 算法环境
+\usepackage[noend]{algpseudocode} % 算法伪代码
+\usepackage{caption}           % 图表标题格式
+\usepackage{subcaption}        % 子图支持
+
+% 图表标题设置（小字号、加粗标签）
+\captionsetup{
+    font=small,                % 标题字号小一号
+    labelfont=bf,              % 标签（如 "图 1"）加粗
+    skip=6pt                   % 标题与图表间距
+}
+
+% --------------------------
+% 5. 参考文献支持（学术论文必备）
+% --------------------------
+\usepackage{natbib}            % 参考文献管理（传统方式）
+% 或使用 biblatex（更现代的方式，需 biber 后端）：
+% \usepackage[style=authoryear,backend=biber]{biblatex}
+% \addbibresource{your_refs.bib} % 导入参考文献数据库
+
+% --------------------------
+% 6. 超链接与 PDF 属性（规范设置）
+% --------------------------
+\usepackage{hyperref}          % 超链接（需放在最后加载）
+\hypersetup{
+    colorlinks=true,           % 用颜色区分链接（打印版建议 false）
+    linkcolor=blue,            % 内部链接颜色
+    citecolor=blue,            % 引用链接颜色
+    urlcolor=blue,             % URL 颜色
+    pdfauthor={Your Name},     % PDF 作者信息
+    pdftitle={Your Title},     % PDF 标题
+    pdfkeywords={LaTeX, Academic} % 关键词
+}
+
+% --------------------------
+% 文档开始
+% --------------------------
+
+\title{MM-GCS: A Multimodal Retrieval-Augmented Generation System for Preoperative Gastric Cancer TNM Staging via Ultrasound Imaging}
+%\title{MedRAG-Gastric: Enhancing Gastric Cancer T/N-Staging with Domain-Specific Multimodal Retrieval-Augmented Generation}
+%\title{Multi-Modal RAG with Contrastive Chain-of-Thought for Gastric Cancer TNM Staging: A Clinical Decision Support System}
+
+\author{
+  Lyu Bailin$^{1}$\footnote{Correspondence to: LyuBailin@outlook.com}
+  \\
+  $^{1}$Department of Mechanical and Automation Engineering, \\ The Chinese University of Hong Kong
+}
+
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/methods}
+\input{sections/experiments}
+\input{sections/discussion}
+\input{sections/conclusion}
+\input{sections/terminology}
+\input{sections/acknowledgments}
+
+\bibliographystyle{apalike}
+\bibliography{refs/references}
+
+\end{document}

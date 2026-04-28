@@ -1,19 +1,24 @@
-from dataclasses import dataclass
-from typing import List, Dict, Optional, Any
-import numpy as np
+"""
+Module: rag_reasoning.py
+Description: Core RAG reasoning engine with LangGraph-based multi-round reasoning.
+"""
+
 import json
-import re
-import os
-import time
 import logging
+import os
+import re
+import time
+from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+import numpy as np
 import requests
 
-# 配置日志
-handler = RotatingFileHandler('app.log', maxBytes=10*1024*1024, backupCount=5)
+# Configure logger
+handler = RotatingFileHandler('app.log', maxBytes=10 * 1024 * 1024, backupCount=5)
 formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 handler.setFormatter(formatter)
 

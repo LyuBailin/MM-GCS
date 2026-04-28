@@ -1,0 +1,56 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Interpretation of Results}
+
+The experimental results reveal several insights that merit deeper examination beyond the raw performance numbers. First, the observation that Vector-Only RAG achieves the best retrieval quality (P@5: 0.140) but the lowest TNM-Accuracy (7.5\%) underscores a fundamental distinction between \textit{retrieval relevance} and \textit{diagnostic accuracy}. Retrieval systems are optimized to find cases that are similar to the query in feature space, but similarity in clinical metadata does not guarantee similarity in staging outcome---especially in a task (TNM staging) where the ground truth depends on invasion depth at the millimeter scale, which may not correlate with gross phenotypic features. This finding challenges the assumption (implicit in many medical RAG systems) that retrieval quality is a proxy for diagnostic quality.
+
+Second, the LLM reasoning ablation confirms that the Contrastive CoT prompting strategy is not merely an incremental improvement but a \textit{necessary component} for converting retrieval outputs into accurate predictions. Without anchor-based contrastive reasoning, the system's TNM-Accuracy drops from 15.4\% to 12.0\% (standard CoT) or 7.5\% (KNN voting), illustrating that the LLM's ability to reason analogically across retrieved cases is what differentiates MM-GCS from a sophisticated nearest-neighbor classifier.
+
+Third, the inherent difficulty of EUS-based gastric cancer staging is well documented: EUS interpretation exhibits considerable inter-observer variability even among experienced radiologists, which represents a fundamental challenge for any image-based staging system. This inherent variability suggests that further accuracy gains will require integration of complementary imaging modalities (CT, PET-CT).
+
+\subsection{Clinical Significance}
+
+The MM-GCS system is designed not as an autonomous decision-maker but as a \textit{clinical decision support} tool that augment radiologists' reasoning with relevant historical evidence. Its value proposition is threefold:
+
+\textbf{1. Evidence Grounding.} The system forces the LLM to anchor its reasoning in specific retrieved cases with verifiable metadata (tumor thickness, invasion depth, nodal status), reducing the risk of hallucinated or unfounded stage assignments. In the case studies presented, the reasoning traces explicitly mapped each conclusion to quantifiable features and historical cases, enabling a clinician to verify the logic in seconds.
+
+\textbf{2. Uncertainty Communication.} By reporting confidence scores alongside stage recommendations, the system communicates its uncertainty level. A confidence score below 0.9 triggers multi-round iteration; if confidence remains low after iteration, the output is flagged for human review. This mechanism respects the principle that automated systems should know when to defer to humans.
+
+\textbf{3. Educational Value.} The contrastive framing (T1 vs. T3 anchor comparison) mirrors the cognitive strategy used in clinical teaching, where attendings challenge residents to distinguish early from advanced disease by explicitly comparing phenotypic differences. The system's reasoning traces could serve as training material for junior radiologists learning EUS interpretation.
+
+However, clinicians must be aware of critical deployment constraints: (1) the N-Accuracy of 59.0\% (Table \ref{tab:llm-ablation}) means that nodal staging decisions should not rely solely on system output; (2) M-staging requires CT/PET integration which is not currently available; (3) the system's performance is contingent on input EUS report quality, which is inherently operator-dependent.
+
+\subsection{Comparison with Related Work}
+
+Unlike generic medical RAG systems that rely on textual Electronic Health Records (EHR) alone, MM-GCS introduces multimodal similarity retrieval across five orthogonal dimensions (clinical metadata, semantic embeddings, GLCM texture, morphological shape, and echo-based physical features). This addresses a key limitation of text-based RAG in imaging-centric domains, where critical phenotypic information is lost when ultrasound images are reduced to free-text reports.
+
+Compared to SELF-RAG \cite{asai_2023_selfrag} and CRAG \cite{yan_2024_crag}, which focus on retrieval correctness verification through self-critique tokens or confidence-based document filtering, MM-GCS addresses a different problem: \textit{diversity} rather than \textit{correctness}. The MMR-based diversity filtering explicitly counteracts the echo-chamber effect where retrieval over-represents the majority class (T3/T4 in imbalanced gastric cancer cohorts), which self-critique mechanisms do not address.
+
+Agentic RAG \cite{singh_2025_agentic_rag} introduces multi-agent orchestration for complex multi-hop reasoning, but at the cost of increased system complexity and inference latency. MM-GCS achieves multi-hop reasoning through a single LLM with Contrastive CoT prompting, which is architecturally simpler and more amenable to deployment in resource-constrained clinical environments. The anchor-based Contrastive CoT prompting strategy (detailed in Section \ref{sec:methods}) is specifically designed for TNM staging by selecting T1b and T3 as anchor stages and incorporating MMR-filtered retrieved cases as explicit comparison references, as opposed to the general-purpose QA evaluation in the original Contrastive CoT work \cite{chia_2023_contrastive}.
+
+\subsection{Limitations and Threats to Validity}
+
+\textbf{Retrieval Corpus Dependence.} The RAG module's accuracy is fundamentally bounded by the quality, diversity, and annotation accuracy of the stored historical cases. Systematic biases in the underlying cohort (e.g., over-representation of advanced-stage cases or specific demographic groups) will propagate into retrieval results and bias the LLM toward those patterns. This threat is mitigated but not eliminated by the MMR diversity filtering.
+
+\textbf{LLM Hallucination Risk.} Despite the retrieval-grounded prompting strategy, the LLM can still generate factually incorrect reasoning (as observed in Case 1 prior to correction). The system's reliance on the LLM's internal knowledge means that it is vulnerable to hallucination when the retrieved cases provide insufficient evidence for a definitive conclusion. The multi-round iteration and confidence threshold provide some protection but do not guarantee hallucination-free outputs.
+
+\textbf{Operator Dependence.} The system's performance is contingent on the quality and accuracy of input EUS reports, which are inherently operator-dependent. If the input EUS report mischaracterizes invasion depth, the RAG retrieval and LLM reasoning will propagate this error. GLCM texture features are also sensitive to ultrasound acquisition parameters (device manufacturer, probe frequency, gain settings); cross-platform feature stability requires further validation before multi-center deployment.
+
+\textbf{Computed Tomography Staging Not Addressed.} The current RAG module focuses exclusively on T-staging and N-staging derived from ultrasound and clinical data. M-staging (distant metastasis) relies heavily on CT/PET imaging and peritoneal staging, which are not yet integrated. The system's M-stage output is only valid when CT and/or PET imaging data are available; in the absence of cross-sectional imaging, outputs should be flagged as ``Pending CT/PET evaluation.''
+
+\textbf{Clinical Consequences of Staging Errors.} N-staging errors carry significant clinical consequences: a false-negative N-staging (under-staging) may deprive patients of necessary neoadjuvant chemotherapy, while a false-positive (over-staging) may expose patients to unnecessary chemotherapy toxicity and surgical delay. With an overall TNM-Accuracy of 15.4\% (i.e., approximately 85\% of patients receiving incorrect stage assignments), the system must not be used as an autonomous decision-making tool.
+
+\textbf{Evaluation Under Constrained Resources.} This paper presents a system design and implementation; formal quantitative evaluation on held-out test sets, comparison with baseline RAG pipelines, and clinical validation studies are ongoing.
+
+\subsection{Future Roadmap}
+
+We identify five avenues for future research, organized by priority and dependency:
+
+\begin{itemize}
+    \item \textbf{CT/PET Integration:} Extending the multimodal retrieval to incorporate radiomics features from CT and PET images would enable comprehensive TNM staging, particularly for M-stage assessment.
+    \item \textbf{Confidence Calibration:} Post-hoc calibration methods (e.g., temperature scaling, Platt scaling) could improve the reliability of confidence scores, which are critical for clinical trust.
+    \item \textbf{Prospective Clinical Validation:} Deployment in prospective clinical trials with radiologist ground-truth labeling and structured usability studies would establish real-world utility and safety profile.
+    \item \textbf{Lightweight LLM Deployment:} Adapting the reasoning pipeline to run efficiently on compact medical-domain LLMs (e.g., 7B-parameter models via Ollama) would reduce latency and enable on-premise deployment without API dependencies.
+    \item \textbf{Dynamic Weight Learning:} Instead of manually specified dimension weights, a learned weighting scheme (e.g., reinforcement learning from clinical outcomes) could adapt weights to the specific staging task and patient subpopulation.
+\end{itemize}

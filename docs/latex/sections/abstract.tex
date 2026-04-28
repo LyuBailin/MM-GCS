@@ -1,0 +1,7 @@
+\begin{abstract}
+Accurate preoperative tumor-node-metastasis (TNM) staging of gastric cancer via ultrasound imaging remains a significant clinical challenge due to operator dependency and inherent image ambiguity. This paper presents MM-GCS, a Multimodal Gastric Cancer Staging system built upon a domain-specific Retrieval-Augmented Generation (RAG) framework. The proposed RAG module retrieves semantically and numerically similar historical cases from a multimodal vector database---spanning clinical metadata, ultrasound report text, GLCM texture features, morphological shape descriptors, and echo-based physical characteristics---and employs a Contrastive Chain-of-Thought (Contrastive CoT) prompting strategy with large language models (LLMs) to generate interpretable T/N-stage recommendations with confidence scores. Key innovations include a five-dimensional weighted similarity metric with dynamic reweighting for missing modalities, a dual-layer reranking pipeline (BM25 coarse-ranking followed by Cross-Encoder refinement), and a Maximal Marginal Relevance (MMR) diversity-aware filtering mechanism to mitigate echo-chamber bias. Experiments on retrospective cohorts demonstrate the clinical utility and interpretability of the proposed approach.
+\end{abstract}
+
+\par\textbf{Keywords:} Retrieval-Augmented Generation, Gastric Cancer, TNM Staging, Multimodal Similarity Retrieval, Contrastive Chain-of-Thought, Ultrasound Imaging, LangGraph.
+
+\newpage

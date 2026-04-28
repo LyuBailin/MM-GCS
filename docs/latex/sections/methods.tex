@@ -1,0 +1,174 @@
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Overall Framework}
+
+This paper focuses on the RAG API, the core component of the MM-GCS system responsible for multimodal retrieval and LLM-powered TNM staging reasoning. The RAG API exposes a primary endpoint \texttt{POST /rag/retrieve-similar-cases} which accepts a query containing patient clinical data and retrieves similar historical cases from a multimodal vector database.
+
+\begin{figure}[htbp]
+\centering
+\fbox{\includegraphics[width=0.92\linewidth,height=0.72\linewidth,keepaspectratio]{../outputs/fig__system_architecture.png}}
+\caption{Overall architecture of the MM-GCS multimodal gastric cancer staging system. The system adopts a five-layer architecture consisting of application layer, API layer, data layer, processing layer, and output layer, with the RAG module as the core processing component.}
+\label{fig:architecture}
+\end{figure}
+
+The RAG API exposes a primary endpoint \texttt{POST /rag/retrieve-similar-cases} which accepts a \texttt{RAGRetrievalRequest} containing patient ID, clinical data (7D numeric features), concept features (texture/morphology/physical), and optional ultrasound report text. It returns a \texttt{RAGReport} containing the query patient ID, enriched similar-case metadata, structured LLM reasoning text, and a recommendation object with recommended T-stage, N-stage, M-stage, and confidence score in $[0.0, 1.0]$.
+
+\subsection{Multimodal Retrieval Layer}
+
+\subsubsection{Five-Dimensional Feature Space}
+
+Patient similarity is computed across five orthogonal dimensions, each capturing a distinct modality relevant to gastric cancer staging:
+
+\begin{enumerate}
+    \item \textbf{Vector dimension (0.6 weight):} A 7-dimensional numeric feature vector encoding \texttt{sex}, \texttt{age}, \texttt{tumor\_length}, \texttt{tumor\_thickness}, \texttt{tumor\_location}, \texttt{CEA} (carcinoembryonic antigen), and \texttt{CA19-9} (carbohydrate antigen 19-9). Feature-specific scaling is applied: tumor length and thickness are upweighted by $\times$3, while age and sex are downweighted by $\times$0.1. All features are min-max normalized to $[0, 1]$.
+    \item \textbf{Semantic dimension (0.1 weight):} Dense embedding of the ultrasound diagnostic report text, produced by sentence-transformers (\texttt{all-MiniLM-L6-v2}, 384-dim) or OpenAI \texttt{text-embedding-3-small} (1536-dim), depending on the configured provider.
+    \item \textbf{Texture dimension (0.1 weight):} A 6-dimensional GLCM (Gray-Level Co-occurrence Matrix) feature vector extracted from ultrasound B-mode images, comprising mean, variance, entropy, GLCM contrast, GLCM correlation, and GLCM energy \cite{haralick_1973_textural}.
+    \item \textbf{Morphology dimension (0.1 weight):} A 5-dimensional shape descriptor vector encoding aspect ratio, circularity, irregularity, solidity, and normalized lesion size.
+    \item \textbf{Physical dimension (0.1 weight):} A 5-dimensional echo-based physical feature vector encoding echo category, echo heterogeneity (difference), inside-mean echo intensity, lesion length, and thickness.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\caption{Five-Dimensional Similarity Retrieval Configuration}
+\begin{tabular}{@{}lcl@{}}
+\toprule
+\textbf{Dimension} & \textbf{Default Weight} & \textbf{Feature Description} \\
+\midrule
+vector & 0.6 & 7D numeric: sex, age, tumor\_length, tumor\_thickness, \\
+       &     & tumor\_location, CEA, CA19-9 \\
+semantic & 0.1 & Ultrasound report text embedding (384--1536-dim) \\
+texture & 0.1 & GLCM features: contrast, correlation, energy, entropy, \\
+        &     & mean, variance (6D) \\
+morphology & 0.1 & Shape: aspect ratio, circularity, irregularity, solidity, \\
+           &     & normalized size (5D) \\
+physical & 0.1 & Echo: category, diff, inside-mean, length, thickness (5D) \\
+\bottomrule
+\end{tabular}
+\label{tab:five-dim}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\fbox{\includegraphics[width=0.70\linewidth,keepaspectratio]{../../outputs/fig__five_dimension_weights.png}}
+\caption{Five-dimensional similarity retrieval weight distribution. The vector dimension (60\%) dominates, while semantic, texture, morphology, and physical dimensions each contribute 10\%.}
+\label{fig:five-dim-weights}
+\end{figure}
+
+The five-dimensional weighted similarity score between query patient $q$ and candidate patient $c$ is computed as:
+\begin{equation}
+\label{eq:five-dim-similarity}
+    S(q, c) = \sum_{d \in D} w_d \cdot \text{sim}_d(\mathbf{v}_q^{(d)}, \mathbf{v}_c^{(d)})
+\end{equation}
+where $D = \{\text{vector}, \text{semantic}, \text{texture}, \text{morphology}, \text{physical}\}$, $w_d$ is the dimension weight, and $\text{sim}_d$ is the dimension-specific similarity function (cosine similarity for vector and semantic; Euclidean distance with min-max normalization for texture, morphology, and physical).
+
+\subsubsection{Dynamic Weight Adjustment}
+
+When core features are missing for a candidate case, the system applies a dynamic reweighting strategy to avoid penalization for incomplete data. Specifically, if any of the vector-dimension features (tumor length, tumor thickness) are absent, the weights are reassigned to: vector$=0.2$, semantic$=0.3$, and the three imaging dimensions remain at $0.1$ each. This ensures that retrieval remains robust to incomplete patient records, a common scenario in retrospective clinical data.
+
+\subsubsection{ChromaDB Multi-Collection Retrieval}
+
+Each feature dimension corresponds to an independent ChromaDB collection (e.g., gastric-patients-numeric-v2 for the vector dimension). The MultiModalSimilarityRetriever class queries all collections in parallel via thread pool execution and aggregates the normalized similarity scores using the weighted sum described above. ChromaDB's HNSW index enables approximate nearest-neighbor search with configurable recall/speed tradeoffs.
+
+\subsection{Reranking Pipeline}
+
+The initial retrieval from ChromaDB returns a set of candidates that may include false positives or semantically suboptimal matches. A dual-layer reranking pipeline is applied to refine the candidate ordering.
+
+\subsubsection{BM25 Coarse Ranking}
+
+A BM25 (\textbf{Best Matching 25}) ranker \cite{robertson_2009_probabilistic} is applied over the textual fields of retrieved candidates (ultrasound report, pathological description). BM25 provides a lexical matching signal complementary to the dense embedding-based similarity, effectively identifying cases that share specific medical terminology with the query case. The BM25 score is linearly interpolated with the initial retrieval score.
+
+\subsubsection{Cross-Encoder Refinement}
+
+A BAAI/bge-reranker-v2-m3 Cross-Encoder model \cite{xiao_2023_flagembedding} produces a second-stage relevance score by jointly encoding the query patient summary and each candidate's enriched metadata. The Cross-Encoder models query-document interactions at the token level, yielding more nuanced relevance estimates than bi-encoder dense retrieval. If the Cross-Encoder model is unavailable (e.g., GPU memory constraints), the pipeline gracefully falls back to BM25-only reranking.
+
+The final reranking score is:
+\begin{equation}
+\label{eq:rerank-score}
+    S_{\text{rerank}}(q, c) = \alpha \cdot S_{\text{emb}}(q, c) + \beta \cdot S_{\text{BM25}}(q, c) + \gamma \cdot S_{\text{CrossEncoder}}(q, c)
+\end{equation}
+with $\alpha=0.5$, $\beta=0.25$, $\gamma=0.25$ as default coefficients.
+
+\subsection{MMR Diversity-Aware Filtering}
+
+Even after dual-layer reranking, the top candidates may exhibit high pairwise similarity (echo-chamber effect), which would reduce the diversity of evidence presented to the LLM reasoning stage. To address this, a \textbf{Maximal Marginal Relevance} (MMR) \cite{carbonell_1998_mmr} filtering step selects the final Top-5 candidate set by iteratively balancing relevance and diversity:
+
+\begin{equation}
+\label{eq:mmr}
+    \text{MMR} = \arg\max_{c \in C \setminus S} \left[ \lambda \cdot \text{Sim}(q, c) - (1-\lambda) \cdot \max_{s \in S} \text{Sim}(c, s) \right]
+\end{equation}
+where $C$ is the candidate set after reranking, $S$ is the already-selected set, $\lambda=0.7$ is the relevance-diversity trade-off parameter, and $\text{Sim}$ denotes the five-dimensional weighted similarity. This ensures that selected cases cover diverse staging phenotypes (e.g., a mix of T1, T2, T3, and T4 cases) rather than clustering around a single dominant stage.
+
+\subsection{LangGraph Multi-Round Reasoning Engine}
+
+The core reasoning engine in \texttt{rag\_reasoning.py} is implemented using LangGraph, a stateful workflow framework for orchestrating multi-step LLM applications. The graph comprises the following nodes:
+
+\begin{itemize}
+    \item \texttt{vectorize\_query}: Converts the incoming patient data into a query vector representation.
+    \item \texttt{search}: Invokes the \texttt{MultiModalSimilarityRetriever} to retrieve candidate patients.
+    \item \texttt{rerank\_with\_bm25}: Applies BM25 reranking over candidate metadata.
+    \item \texttt{rerank\_with\_cross\_encoder}: Applies Cross-Encoder refinement (if available).
+    \item \texttt{ensure\_diversity}: Applies MMR filtering to produce the final Top-5 set.
+    \item \texttt{select\_relevant\_cases}: Selects the most clinically relevant cases for LLM prompting.
+    \item \texttt{multi\_round\_reasoning}: Executes the Contrastive CoT prompting strategy with the LLM.
+    \item \texttt{extract\_recommendation}: Parses the LLM JSON output to extract T/N/M staging and confidence.
+\end{itemize}
+
+Edges between nodes are conditional, enabling early termination (e.g., skipping Cross-Encoder reranking when GPU is unavailable) and multi-round iteration when confidence falls below the $0.9$ threshold.
+
+\begin{figure}[htbp]
+\centering
+\fbox{\includegraphics[width=0.92\linewidth,height=0.65\linewidth,keepaspectratio]{../../outputs/fig__langgraph_state.png}}
+\caption{State diagram of the LangGraph-powered multi-round reasoning engine. The engine iteratively refines the staging result by retrieving additional information until the confidence score reaches $0.9$ or the maximum iteration limit ($5$) is reached.}
+\label{fig:langgraph-state}
+\end{figure}
+
+\subsection{Contrastive Chain-of-Thought Prompting Strategy}
+
+The multi-round reasoning node employs a \textbf{Contrastive Chain-of-Thought} (Contrastive CoT) prompting strategy specifically designed for TNM staging. Unlike standard CoT that generates reasoning steps in isolation, Contrastive CoT explicitly introduces anchor cases of known T-stages to guide differential diagnosis \cite{chia_2023_contrastive}.
+
+The prompt template (\texttt{RAG\_WITH\_CONTRASTIVE\_COT\_PROMPT\_V3}) is structured as follows:
+
+\begin{enumerate}
+    \item \textbf{Patient Summary:} A structured summary of the query patient's 7D clinical features, imaging characteristics, and pathology text.
+    \item \textbf{T1 Anchor Case:} A canonical T1b (early-stage, submucosal invasion) case with detailed imaging and pathology findings. We select T1b rather than T1a as the anchor case because lamina propria invasion (T1a) is typically not distinguishable on endoscopic ultrasound (EUS), whereas T1b represents the minimum reliably identifiable invasion depth on EUS imaging.
+    \item \textbf{T3 Anchor Case:} A canonical T3 (advanced) case with tumor invasion penetrating the muscularis propria and reaching the subserosal tissue but without breaching the visceral serosa (T4a), serving as the contrasting phenotype against T1 (mucosal/submucosal invasion only).
+    \item \textbf{Retrieved Similar Cases:} The Top-5 MMR-filtered candidates, each with their enriched metadata (T/N/M stages, differentiation, Lauren type, imaging features).
+    \item \textbf{Comparison Instruction:} The LLM is instructed to compare the query case against both anchors and all retrieved cases, explicitly noting differentiating and aligning features.
+    \item \textbf{Output Schema:} The LLM must output a JSON object containing recommended T/N/M stages, a confidence score (float in $[0,1]$), and structured clinical reasoning text.
+\end{enumerate}
+
+The use of T1 and T3 anchors as contrasting reference points exploits the LLM's ability to perform analogical reasoning, helping it distinguish early-stage cases (where tumor invasion is confined to the mucosa/submucosa, i.e., no serosal involvement) from advanced cases (where invasion has reached the subserosal tissue or breached the serosa, corresponding to T3 or T4a per AJCC 8th edition). This contrastive framing reduces the likelihood of the LLM defaulting to the most frequently retrieved stage (a form of popularity bias in retrieval systems).
+
+\textbf{Anchor Case Selection:} Both the T1b and T3 anchor cases are \textit{manually curated} from the historical case repository, representing canonical early-stage and advanced-stage phenotypes, respectively. They are not dynamically selected at query time but rather fixed prototypical cases chosen by domain experts to maximize discriminative power between early and advanced gastric cancer.
+
+\subsection{LLM Provider Abstraction}
+
+The RAG module implements an \texttt{LLMProvider} abstraction supporting three backend providers:
+\begin{itemize}
+    \item \textbf{OpenAI} (default): \texttt{gemini-3.1-flash-lite} via OpenAI-compatible proxy, offering fast inference with 1M token context.
+    \item \textbf{Anthropic}: \texttt{claude-3-opus-20240229} for high-quality reasoning at higher computational cost.
+    \item \textbf{Ollama}: \texttt{deepseek-r1:8b} for local deployment without API costs.
+\end{itemize}
+All providers implement a unified interface with exponential-backoff retry logic, with timeout and retry parameters configurable via environment variables.
+
+\subsection{Implementation Configuration Details}
+
+The following implementation parameters were used in all experiments:
+
+\begin{itemize}
+    \item \textbf{ChromaDB HNSW Index:} The vector database uses HNSW (Hierarchical Navigable Small World) index with the following parameters: \texttt{ef\_construction}=100, \texttt{M}=16, \texttt{ef\_search}=128. These settings provide a balance between build time and query recall, enabling approximate nearest-neighbor search with high recall (>0.95) at sub-10ms query latency.
+    \item \textbf{Sentence Transformer:} The \texttt{all-MiniLM-L6-v2} model produces 384-dimensional dense embeddings with a maximum sequence length of 256 tokens. The embedding batch size was set to 32 for GPU inference.
+    \item \textbf{Cross-Encoder Reranker:} The BAAI/bge-reranker-v2-m3 model \cite{xiao_2023_flagembedding} uses a maximum sequence length of 512 tokens with a batch size of 8 for reranking. When GPU memory is insufficient (e.g., on consumer-grade GPUs with $<8GB$ VRAM), the system gracefully falls back to BM25-only reranking.
+    \item \textbf{LLM Generation Parameters:} The default LLM uses maxTokens=2048 and temperature=0.3. The confidence threshold for early stopping is 0.9, with a maximum of 5 multi-round iterations.
+    \item \textbf{MMR Diversity Filtering:} The MMR diversity parameter $\lambda=0.7$ was used in the conservative configuration, with a stage diversity bonus ($\beta=0.2$) to promote retrieval of cases spanning different T-stages.
+\end{itemize}
+
+\subsection{Offline Degradation and Fallback Strategies}
+
+To ensure robustness in resource-constrained or network-isolated environments, the RAG module implements a tiered fallback architecture:
+\begin{itemize}
+    \item \textbf{Embedding fallback:} If OpenAI embedding API is unavailable, the system falls back to a character n-gram hashing vectorizer (\texttt{hashing} mode in \texttt{embeddings.py}) producing 384-dimensional sparse vectors.
+    \item \textbf{Cross-Encoder fallback:} If GPU memory is insufficient for the reranker, BM25-only reranking is used.
+    \item \textbf{LLM fallback:} If the primary LLM provider fails after retries, the system attempts the next configured provider in sequence (OpenAI $\rightarrow$ Anthropic $\rightarrow$ Ollama).
+\end{itemize}

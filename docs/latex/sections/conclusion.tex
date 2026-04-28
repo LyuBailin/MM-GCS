@@ -1,0 +1,28 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper presented MM-GCS, a Multimodal Gastric Cancer Staging system that integrates five heterogeneous feature dimensions (numeric, semantic, texture, morphology, physical) within a unified retrieval-augmented generation framework for preoperative TNM staging via endoscopic ultrasound imaging.
+
+\subsection*{Summary of Contributions}
+
+The core contributions of this work are threefold:
+
+\begin{itemize}
+    \item \textbf{Domain-specific multimodal RAG pipeline:} A five-dimensional weighted similarity retrieval system unifying clinical metadata, ultrasound semantics, GLCM texture, morphological shape, and echo-based physical features within a single framework.
+
+    \item \textbf{Anchor-based Contrastive CoT prompting:} A customized prompting strategy that introduces T1b and T3 anchor cases as explicit comparison reference points, exploiting analogical reasoning to distinguish early from advanced gastric cancer and reducing popularity bias.
+
+    \item \textbf{Dual-layer reranking with diversity-aware filtering:} A BM25 + Cross-Encoder reranking pipeline combined with MMR filtering that balances retrieval precision with case diversity, mitigating the echo-chamber effect in imbalanced clinical cohorts.
+\end{itemize}
+
+Experiments on a 40-query retrospective evaluation set demonstrate that the full MM-GCS pipeline achieves a TNM-Accuracy of 15.4\% through evidence-grounded Contrastive CoT reasoning, more than double the pure retrieval-based KNN voting baseline (7.5\%). Critically, MM-GCS is positioned not as an autonomous diagnostic tool but as an interpretable decision-support system that maps each staging conclusion to retrievable historical evidence, enabling clinicians to verify and cross-check the reasoning. The LLM reasoning ablation confirms that the Contrastive CoT prompting strategy is the key differentiator, contributing a 7.9 percentage point improvement in TNM-Accuracy over retrieval-only approaches.
+
+\subsection*{Clinical Significance}
+
+The clinical significance of this work lies not in achieving autonomous diagnostic accuracy---which remains limited by the inherent challenges of EUS imaging and the complexity of TNM staging---but in demonstrating the feasibility of evidence-grounded, interpretable clinical decision support. The system's reasoning traces explicitly map each staging conclusion to specific retrieved cases with verifiable metadata, enabling radiologists to verify, challenge, or corroborate the system's reasoning within seconds. This aligns with Rudin's principle that interpretable models should be preferred for high-stakes decisions, even when black-box models achieve marginally higher accuracy.
+
+Furthermore, the anchor-based contrastive prompting strategy mirrors the cognitive approach used in clinical education, where attendings challenge residents to distinguish early from advanced disease by explicitly articulating phenotypic differences. The system's reasoning traces could therefore serve as educational material for training junior radiologists in EUS interpretation.
+
+Key avenues for future development include: CT/PET radiomics integration to improve N-staging and enable M-staging assessment; confidence calibration to enhance the reliability of reported uncertainty scores; and adaptation to compact medical-domain LLMs for on-premise deployment without API dependencies.
+
+The MM-GCS RAG module is implemented in Python 3.10+ with FastAPI, LangGraph, and ChromaDB, and is deployed as a research-grade workstation accessible via a Next.js frontend. All code is available for academic collaboration and further validation.

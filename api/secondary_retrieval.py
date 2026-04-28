@@ -1,14 +1,20 @@
-from typing import List, Dict, Optional
+"""
+Module: secondary_retrieval.py
+Description: Diversity-aware secondary retrieval tool for similar case retrieval.
+"""
+
+from typing import Dict, List, Optional
+
 import numpy as np
 
 try:
-    from api.vector_db import PatientVectorDB
     from api.similarity_retrieval import MultiModalSimilarityRetriever
     from api.utils import cosine_distance
+    from api.vector_db import PatientVectorDB
 except ImportError:
-    from vector_db import PatientVectorDB
     from similarity_retrieval import MultiModalSimilarityRetriever
     from utils import cosine_distance
+    from vector_db import PatientVectorDB
 
 class SecondaryRetrievalTool:
     """相似病例二次检索工具"""

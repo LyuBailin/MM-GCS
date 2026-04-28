@@ -1,4 +1,75 @@
-# Ignore dataset directories and large binary artifacts
+# ============================================
+# Environment & Secrets
+# ============================================
+.env
+.env.*
+*.pem
+*.key
+credentials*
+api_key*
+secrets/
+
+# ============================================
+# Logs
+# ============================================
+*.log
+app.log*
+logs/
+video_convert.log
+texput.log
+
+# ============================================
+# Python
+# ============================================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# ============================================
+# Node
+# ============================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ============================================
+# IDE
+# ============================================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ============================================
+# OS
+# ============================================
+.DS_Store
+Thumbs.db
+
+# ============================================
+# Data Files (structure kept, content ignored)
+# ============================================
+*.xlsx
+*.nii
+*.dcm
+*.zip
+*.tar.gz
+*.tar
+*.gz
+*.rar
+
+# ============================================
+# Dataset Directories
+# ============================================
 2019年直接手术/
 2024年胃癌直接手术/
 Gastric_Cancer_Dataset*/
@@ -14,32 +85,24 @@ Gastric_Cancer_Dataset_Cropped/
 /clinical_tables_anonymized/
 msc_img_dataset.zip
 clinical_tables_anonymized.zip
-.env
-/tests/
-outputs/
 student_package_2019/
-/*.py
-/*.md
 放化疗/
 直接手术/
 胃癌勾画新辅助治疗/
-node_modules/
-splits/
-*.xlsx
-*.nii
-*.dcm
-.DS_Store
-*.log
-*.json
-*.identifier
-*.jpg
-*.zip
-
-
-# Video files
 胃癌视频/
-video_convert.log
-*.wmv
+splits/
+*.identifier
+
+# ============================================
+# Test & Output
+# ============================================
+/tests/
+/outputs/
+test_results/
+evaluation_results/
+
+# ============================================
+# Windows Zone Identifier
+# ============================================
 *.json:Zone.Identifier
 *.jpg:Zone.Identifier
-*.cpython-312.pyc

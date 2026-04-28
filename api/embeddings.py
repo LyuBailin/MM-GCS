@@ -1,25 +1,26 @@
 """
-统一文本嵌入接口
-Unified Text Embedding Interface
+Module: embeddings.py
+Description: Unified text embedding interface supporting local models and OpenAI API.
 
-支持两种模式：
-1. 本地模型（默认）：sentence-transformers/all-MiniLM-L6-v2
-2. OpenAI API（可选）：text-embedding-3-small 或 text-embedding-3-large
+Supported modes:
+1. Local model (default): sentence-transformers/all-MiniLM-L6-v2
+2. OpenAI API (optional): text-embedding-3-small or text-embedding-3-large
 
-使用方式：
+Usage:
     from api.embeddings import embed_texts
     embeddings = embed_texts(["text1", "text2"])
-    
-    # 切换到 OpenAI 模式
+
+    # Switch to OpenAI mode
     from api.embeddings import set_embedding_provider
     set_embedding_provider('openai', model='text-embedding-3-small')
     embeddings = embed_texts(["text1", "text2"])
 """
 
-import os
-import numpy as np
-from typing import List, Optional
 import logging
+import os
+from typing import List, Optional
+
+import numpy as np
 
 logger = logging.getLogger(__name__)
 

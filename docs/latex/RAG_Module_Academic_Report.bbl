@@ -1,0 +1,88 @@
+\begin{thebibliography}{}
+
+\bibitem[Ajani et~al., 2022]{ajani_2022_nccn}
+Ajani, J.~A., D'Amico, T.~A., Bentrem, D.~J., Chao, J., Cooke, D., Corvera, C., Rajes, P., Kim, S., Kleinberg, L.~R., and et~al. (2022).
+\newblock Gastric cancer, version 2.2022, {NCCN} clinical practice guidelines in oncology.
+\newblock National Comprehensive Cancer Network.
+
+\bibitem[Asai et~al., 2023]{asai_2023_selfrag}
+Asai, A., Wu, Z., Wang, Y., Sil, A., and Hajishirzi, H. (2023).
+\newblock {SELF-RAG}: Learning to retrieve, generate, and critique.
+\newblock {\em arXiv preprint arXiv:2310.11511}.
+\newblock University of Washington, Allen Institute for AI.
+
+\bibitem[Carbonell and Goldstein, 1998]{carbonell_1998_mmr}
+Carbonell, J. and Goldstein, J. (1998).
+\newblock The use of {MMR}, diversity-based reranking for reordering documents and producing summaries.
+\newblock In {\em Proceedings of the 21st Annual International ACM SIGIR Conference on Research and Development in Information Retrieval}, pages 335--336, New York, NY, USA. ACM.
+
+\bibitem[Chenxu et~al., 2023]{chen_2023_rise_llm_agents}
+Chenxu, Wang, L., Wang, S., Chen, L., Zhao, Z., Li, Y., Ma, Z., Lei, L., Wang, M., and Li (2023).
+\newblock The rise and potential of large language model based agents.
+\newblock {\em arXiv preprint arXiv:2308.10964}.
+\newblock arXiv:2308.10964.
+
+\bibitem[Chia et~al., 2023]{chia_2023_contrastive}
+Chia, Y.~K., Chen, G., Tuan, L.~A., Ghosh, S., Ewe, S.~E., and Bing, L. (2023).
+\newblock Contrastive chain-of-thought prompting.
+\newblock {\em arXiv preprint arXiv:2311.11277}.
+\newblock Alibaba Group, Singapore Management University, Nanyang Technological University.
+
+\bibitem[Haralick et~al., 1973]{haralick_1973_textural}
+Haralick, R.~M., Shanmugan, K., and Dinstein, I. (1973).
+\newblock Textural features for image classification.
+\newblock {\em IEEE Transactions on Systems, Man, and Cybernetics}, SMC-3(6):610--621.
+
+\bibitem[Lewis et~al., 2020]{lewis_2020_rag}
+Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., K{\"u}ttler, H., Lewis, M., tau Yih, W., Rockt{\"a}schel, T., Riedel, S., and Kiela, D. (2020).
+\newblock Retrieval-augmented generation for knowledge-intensive {NLP} tasks.
+\newblock In {\em Advances in Neural Information Processing Systems (NeurIPS 2020)}.
+\newblock Facebook AI Research, Carnegie Mellon University, New York University.
+
+\bibitem[Li et~al., 2023a]{li_2023_survey_llm_agents}
+Li, C., Liu, P., Lyu, J., Dong, Y., Zhu, S.-C., Zhan, X., Li, Z., Liu, X., and Liu, R. (2023a).
+\newblock A survey on large language model based autonomous agents.
+\newblock {\em arXiv preprint arXiv:2308.04303}.
+\newblock University of California Los Angeles, Mila-Quebec AI Institute.
+
+\bibitem[Li et~al., 2023b]{li_2023_camel}
+Li, G., Hammoud, H. A. A.~K., Itani, H., Khizbullin, D., and Ghanem, B. (2023b).
+\newblock {CAMEL}: Communicative agents for ``mind'' exploration of large language model society.
+\newblock In {\em Advances in Neural Information Processing Systems (NeurIPS 2023)}.
+\newblock King Abdullah University of Science and Technology (KAUST).
+
+\bibitem[Park et~al., 2022]{park_2022_generative_agents}
+Park, J.~S., Johnston, J.~C., Bernstein, M.~S., Frank, M.~C., Hong, J.~L., and Liang, P. (2022).
+\newblock Generative agents: Interactive simulacra of human behavior.
+\newblock In {\em Proceedings of the 35th Annual ACM Symposium on User Interface Software and Technology (UIST 2022)}.
+\newblock Stanford University, MIT.
+
+\bibitem[Robertson and Zaragoza, 2009]{robertson_2009_probabilistic}
+Robertson, S. and Zaragoza, H. (2009).
+\newblock The probabilistic relevance framework: {BM25} and beyond.
+\newblock In {\em Foundations and Trends in Information Retrieval}, pages 333--389. Now Publishers Inc.
+
+\bibitem[Rudin, 2019]{rudin_2019_stop}
+Rudin, C. (2019).
+\newblock Stop explaining black box machine learning models for high stakes decisions and use interpretable models instead.
+\newblock {\em Nature Machine Intelligence}, 1(5):206--215.
+
+\bibitem[Singh et~al., 2025]{singh_2025_agentic_rag}
+Singh, A., Kumar, A., M, R., S, R., and Kavita (2025).
+\newblock Agentic retrieval-augmented generation for knowledge-intensive tasks.
+\newblock {\em arXiv preprint arXiv:2501.09136}.
+\newblock Indian Institute of Technology.
+
+\bibitem[Xiong et~al., 2023]{xiao_2023_flagembedding}
+Xiong, W., Wu, X., Xiong, J., Zhang, H., Fu, P., and Song, L. (2023).
+\newblock Bge reranker v2: Multilingual and retrieval-focused text reranking with flagembedding.
+\newblock GitHub Repository: FlagOpen/FlagEmbedding.
+\newblock BAAI (Beijing Academy of Artificial Intelligence). Model: BAAI/bge-reranker-v2-m3, BAAI/bge-reranker-base.
+
+\bibitem[Yan et~al., 2024]{yan_2024_crag}
+Yan, X., Zhu, W., Tong, Z., Lau, Y., Zhu, J., Li, Q., Yang, Y., He, X., Cai, D., Lux, M., Zhu, Z., Dong, Y., Tang, J., and Yang, L. (2024).
+\newblock {CRAG}: Corrective retrieval augmented generation.
+\newblock {\em arXiv preprint arXiv:2401.15884}.
+\newblock The University of Hong Kong, Shanghai AI Lab, Microsoft Research Asia.
+
+\end{thebibliography}

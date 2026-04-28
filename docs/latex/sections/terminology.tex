@@ -1,0 +1,31 @@
+\section*{Terminology}
+
+\begin{itemize}
+    \item \textbf{TNM Staging:} Tumor-Node-Metastasis classification system for cancer staging, based on the 8th edition AJCC/UICC TNM classification. T-stage (T0--T4) indicates primary tumor invasion depth; N-stage (N0--N3) indicates regional lymph node involvement; M-stage (M0/M1) indicates distant metastasis.
+
+    \item \textbf{T-stage Subclassification:}
+    \begin{itemize}
+        \item \textbf{T1a:} Tumor invades the lamina propria or muscularis mucosae (mucosal invasion only).
+        \item \textbf{T1b:} Tumor invades the submucosa (submucosal invasion).
+        \item \textbf{T2:} Tumor invades the muscularis propria but does not extend beyond it.
+        \item \textbf{T3:} Tumor penetrates the muscularis propria and invades the subserosal tissue (submucosa of the adventitia), but does not breach the visceral serosa.
+        \item \textbf{T4a:} Tumor breaches the visceral serosa (exposing cancer cells to the peritoneal cavity).
+        \item \textbf{T4b:} Tumor directly invades adjacent structures (spleen, pancreas, liver, etc.).
+    \end{itemize}
+
+    \item \textbf{N-stage (per AJCC 8th edition):}
+    \begin{itemize}
+        \item \textbf{N0:} No regional lymph node metastasis.
+        \item \textbf{N1:} Metastasis in 1--2 regional lymph nodes.
+        \item \textbf{N2:} Metastasis in 3--6 regional lymph nodes.
+        \item \textbf{N3a:} Metastasis in 7--15 regional lymph nodes.
+        \item \textbf{N3b:} Metastasis in 16 or more regional lymph nodes.
+    \end{itemize}
+    \item \textbf{RAG (Retrieval-Augmented Generation):} A framework combining retrieval from external knowledge bases with LLM generation to ground outputs in retrieved evidence, improving factual accuracy and traceability \cite{lewis_2020_rag}.
+    \item \textbf{Contrastive CoT (Contrastive Chain-of-Thought):} A prompting strategy that explicitly compares a query case against anchor cases of known or contrasting classes to improve differential diagnostic reasoning \cite{chia_2023_contrastive}.
+    \item \textbf{MMR (Maximal Marginal Relevance):} A diversity-aware selection criterion that balances relevance to the query with mutual dissimilarity among selected items, mitigating redundancy in retrieval results \cite{carbonell_1998_mmr}.
+    \item \textbf{GLCM (Gray-Level Co-occurrence Matrix):} A texture analysis method computing second-order statistical features (contrast, correlation, energy, entropy) from image pixel intensity co-occurrences \cite{haralick_1973_textural}.
+    \item \textbf{BM25 (Best Matching 25):} A probabilistic sparse retrieval model scoring documents by term frequency and inverse document frequency with document length normalization \cite{robertson_2009_probabilistic}.
+    \item \textbf{Cross-Encoder:} A neural reranking model that jointly encodes query-document pairs to produce fine-grained relevance scores, offering higher accuracy than bi-encoder retrieval at the cost of increased computational complexity \cite{xiao_2023_flagembedding}.
+    \item \textbf{LangGraph:} A stateful workflow framework for building multi-step LLM applications with explicit graph structures, conditional edges, and loop iteration support.
+\end{itemize}

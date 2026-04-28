@@ -1,12 +1,11 @@
 """
-Reasoning Quality Evaluator for RAG System.
-
-This module evaluates the quality of LLM-generated reasoning text
-for gastric cancer staging.
+Module: reasoning_quality_evaluator.py
+Description: Evaluates quality of LLM-generated reasoning text for gastric cancer staging.
 """
+
 import re
-from typing import Dict, List, Set, Any
 from dataclasses import dataclass
+from typing import Any, Dict, List, Set
 
 
 @dataclass

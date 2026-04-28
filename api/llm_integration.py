@@ -1,10 +1,16 @@
-from openai import OpenAI
+"""
+Module: llm_integration.py
+Description: Unified interface for LLM providers (OpenAI, Anthropic, Ollama).
+"""
+
+import json
+import logging
+import os
+import time
+
 from anthropic import Anthropic
 from dotenv import load_dotenv
-import os
-import logging
-import json
-import time
+from openai import OpenAI
 
 load_dotenv()
 
