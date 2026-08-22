@@ -20,37 +20,35 @@
 
 ## 系统架构
 
-`
-┌───────────────────────────────────────────────────────────────┐
-│                    前端 (Next.js 16)                            │
-│  患者列表 · 超声查看器 · 诊断面板 · 概念推理                    │
-└───────────────────────────┬───────────────────────────────────┘
-                            │ HTTP API
-       ┌────────────────────┼────────────────────┐
-       ▼                    ▼                    ▼
-┌──────────────┐    ┌──────────────┐    ┌──────────────┐
-│ Explainable  │    │   RAG API    │    │  Agent API   │
-│  API :8001   │    │   :8002      │    │   :8003      │
-│ V4 边界分析  │    │ LangGraph    │    │ 报告生成 +   │
-│ SII/BCI/CRI  │    │ 多轮推理     │    │ NCCN 检索    │
-└──────────────┘    └──────┬───────┘    └──────────────┘
-                          │
-        ┌─────────────────┼─────────────────┐
-        ▼                 ▼                 ▼
-┌──────────────┐  ┌──────────────┐  ┌──────────────┐
-│ Patient VDB  │  │ Semantic /   │  │ Texture /    │
-│ (ChromaDB)   │  │ Morph / Phys │  │ GLCM DBs     │
-│ 7D 数值      │  │ DBs          │  │              │
-└──────────────┘  └──────────────┘  └──────────────┘
-                          │
-                  ┌───────┴────────┐
-                  ▼                ▼
-           ┌─────────────┐  ┌──────────────────┐
-           │ BM25 /      │  │ LLM: OpenAI /    │
-           │ Cross-Enc.  │  │ Anthropic /      │
-           │ Reranker    │  │ Ollama           │
-           └─────────────┘  └──────────────────┘
-`
+    ┌───────────────────────────────────────────────────────────────┐
+    │                    前端 (Next.js 16)                            │
+    │  患者列表 · 超声查看器 · 诊断面板 · 概念推理                    │
+    └───────────────────────────┬───────────────────────────────────┘
+                                │ HTTP API
+           ┌────────────────────┼────────────────────┐
+           ▼                    ▼                    ▼
+    ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+    │ Explainable  │    │   RAG API    │    │  Agent API   │
+    │  API :8001   │    │   :8002      │    │   :8003      │
+    │ V4 边界分析  │    │ LangGraph    │    │ 报告生成 +   │
+    │ SII/BCI/CRI  │    │ 多轮推理     │    │ NCCN 检索    │
+    └──────────────┘    └──────┬───────┘    └──────────────┘
+                              │
+            ┌─────────────────┼─────────────────┐
+            ▼                 ▼                 ▼
+    ┌──────────────┐  ┌──────────────┐  ┌──────────────┐
+    │ Patient VDB  │  │ Semantic /   │  │ Texture /    │
+    │ (ChromaDB)   │  │ Morph / Phys │  │ GLCM DBs     │
+    │ 7D 数值      │  │ DBs          │  │              │
+    └──────────────┘  └──────────────┘  └──────────────┘
+                              │
+                      ┌───────┴────────┐
+                      ▼                ▼
+               ┌─────────────┐  ┌──────────────────┐
+               │ BM25 /      │  │ LLM: OpenAI /    │
+               │ Cross-Enc.  │  │ Anthropic /      │
+               │ Reranker    │  │ Ollama           │
+               └─────────────┘  └──────────────────┘
 
 ---
 
@@ -90,36 +88,32 @@
 
 ## 仓库结构
 
-> 仓库以 gastric-scan-next/ 作为应用入口。
+> 仓库以 `gastric-scan-next/` 作为应用入口。
 
-`
-gastric-scan-next/    Next.js 16 前端（诊断面板）
-scripts/              数据处理与可解释特征提取
-docs/                 研究笔记与设计文档
-process_project.py    项目初始化流水线
-api/                  旧版 FastAPI 子服务（原仓库阶段产物）
-`
+    gastric-scan-next/    Next.js 16 前端（诊断面板）
+    scripts/              数据处理与可解释特征提取
+    docs/                 研究笔记与设计文档
+    process_project.py    项目初始化流水线
+    api/                  旧版 FastAPI 子服务（原仓库阶段产物）
 
-> 旧的 pi/ 目录保留作为历史快照；推荐阅读顺序：README → docs/ → 前端 / 后端入口。
+> 旧的 `api/` 目录保留作为历史快照；推荐阅读顺序：README → docs/ → 前端 / 后端入口。
 
 ---
 
 ## 启动（已不再维护，仅供回看）
 
-`ash
-# 后端（任选其一或全部）
-python api/rag.py             # port 8002
-python api/explainable_api.py # port 8001
-python api/report.py          # port 8003
+    # 后端（任选其一或全部）
+    python api/rag.py             # port 8002
+    python api/explainable_api.py # port 8001
+    python api/report.py          # port 8003
 
-# 前端
-cd gastric-scan-next
-npm install
-npm run dev
-# 打开 http://localhost:3000
-`
+    # 前端
+    cd gastric-scan-next
+    npm install
+    npm run dev
+    # 打开 http://localhost:3000
 
-依赖：pi/requirements.txt、gastric-scan-next/package.json。
+依赖：`api/requirements.txt`、`gastric-scan-next/package.json`。
 
 ---
 
