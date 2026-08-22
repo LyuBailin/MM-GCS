@@ -1,296 +1,84 @@
-# MM-GCS: Multimodal Gastric Cancer Staging System
-## 多模态胃癌分期系统
+# MM-GCS 路 Multimodal Gastric Cancer Staging System
 
-## 1. 项目概述
-
-### 项目定位
-MM-GCS 是一个基于检索增强生成（RAG）技术的**胃癌术前超声诊断辅助系统**，采用多模态融合与概念瓶颈模型（CBM）实现 T 分期（肿瘤浸润深度）与 N 分期（淋巴结转移）的精准预测。
-
-### 核心目标
-- 通过 RAG 机制结合历史相似病例与 LLM 推理，生成可解释的胃癌分期诊断建议
-- 提供多维度相似性检索（数值特征、语义、纹理、形态学、物理特征）
-- 实现可解释性分析（SII/BCI/CRI 指标）与交互式概念推理
-
-### 适用场景
-- 胃癌术前分期评估的科研辅助
-- 超声影像分析与临床决策支持
-- 医学影像分析与深度学习研究
-
-### 整体价值
-- **可解释性**: 多维度可解释特征与 RAG 推理过程可视化
-- **准确性**: 多模态检索 + LLM 推理融合，提升分期预测可靠性
-- **可追溯性**: 相似病例检索提供临床参考依据
-
+> 澶氭ā鎬佽儍鐧屾湳鍓嶈秴澹板垎鏈?RAG 杈呭姪鍐崇瓥绯荤粺锛堥」鐩凡缁撴潫锛屼笉鍐嶈凯浠ｏ級銆?
+涓€涓潰鍚?*鑳冪檶鏈墠鍒嗘湡**鐨勬绱㈠寮虹敓鎴愶紙RAG锛夊師鍨嬬郴缁燂紝
+鎶婂妯℃€佺浉浼肩梾渚嬫绱笌 LLM 鎺ㄧ悊缁撳悎锛岃緭鍑?*鍙В閲?*鐨?T/N 鍒嗘湡寤鸿銆?
 ---
 
-## 2. 系统架构
+## 浣滆€呰鏄?
+杩欐槸鎴戜富瀵肩殑璁捐涓庡疄鐜板伐浣滐紝宸茬粨鏉燂紝鐣欎綔涓汉椤圭洰灞曠ず銆?
+- 璁捐浜?**5 缁村害澶氭ā鎬佺浉浼兼€ф绱?*锛氭暟鍊硷紙7D锛? 璇箟 / 绾圭悊 / 褰㈡€?/ 鐗╃悊锛屾潈閲嶅姩鎬侀€傞厤缂哄け鐗瑰緛
+- 鐢?**LangGraph** 缂栨帓澶氳疆妫€绱㈡帹鐞嗭紝寮曞叆 **Contrastive CoT** 閿氬畾 T1/T3 鏈熺梾渚嬪仛瀵规瘮鎺ㄧ悊
+- 璁捐 **4 濂?FastAPI 瀛愭湇鍔?*锛氭绱€佸彲瑙ｉ噴鎬с€佹姤鍛婄敓鎴愩€丄gent鈥斺€斿紓姝ュ崗浣溿€佷笁绾ч噸鎺掞紙BM25 / Cross-Encoder / MMR锛?- 鐢?**Next.js 16 + Tailwind v4** 瀹炵幇闈㈠悜涓村簥鐮旂┒鍦烘櫙鐨勮瘖鏂潰鏉?
+---
 
-### 整体架构
+## 绯荤粺鏋舵瀯
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│                         前端 (Next.js 16)                            │
-│  gastric-scan-next: 患者列表 | 超声查看器 | 诊断面板 | 概念推理       │
-└─────────────────────────────┬────────────────────────────────────────┘
-                              │ HTTP API
-         ┌────────────────────┼────────────────────┐
-         ▼                    ▼                    ▼
-┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-│ Explainable API │  │   RAG API       │  │   Agent API     │
-│   (port 8001)   │  │   (port 8002)   │  │   (port 8003)   │
-│                 │  │                 │  │                 │
-│ V4边界分析算法   │  │ RAG检索推理引擎  │  │ 报告生成服务     │
-│ SII/BCI/CRI指标  │  │ LangGraph多轮推理 │  │ NCCN指南搜索    │
-└─────────────────┘  └────────┬────────┘  └─────────────────┘
-                             │
-    ┌────────────────────────┼────────────────────────┐
-    ▼                        ▼                        ▼
-┌─────────────┐  ┌─────────────────┐  ┌──────────────────┐
-│ Patient     │  │ Semantic/       │  │ Texture/Morph/   │
-│ VectorDB    │  │ Texture/Morph/   │  │ Physical         │
-│ (ChromaDB)  │  │ Physical DBs    │  │ Feature DBs      │
-│ 7D数值特征   │  │                 │  │                  │
-└─────────────┘  └─────────────────┘  └──────────────────┘
-                             │
-                    ┌────────┴────────┐
-                    ▼                 ▼
-            ┌─────────────┐   ┌──────────────────┐
-            │ BM25 Rerank │   │ Cross-Encoder    │
-            │             │   │ Reranker         │
-            └─────────────┘   └──────────────────┘
-                             │
-                    ┌────────┴────────┐
-                    ▼                 ▼
-            ┌─────────────┐   ┌──────────────────┐
-            │ LLM Provider │   │ Tavily Web Search│
-            │ (OpenAI/     │   │ (NCCN Guidelines) │
-            │ Anthropic/  │   │                  │
-            │ Ollama)     │   └──────────────────┘
-            └─────────────┘
+鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?鈹?                   鍓嶇 (Next.js 16)                           鈹?鈹? 鎮ｈ€呭垪琛?路 瓒呭０鏌ョ湅鍣?路 璇婃柇闈㈡澘 路 姒傚康鎺ㄧ悊                   鈹?鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?                            鈹?HTTP API
+       鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹尖攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?       鈻?                   鈻?                   鈻?鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?   鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?   鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?鈹?Explainable  鈹?   鈹?  RAG API    鈹?   鈹? Agent API   鈹?鈹? API :8001   鈹?   鈹?  :8002      鈹?   鈹?  :8003      鈹?鈹?V4 杈圭晫鍒嗘瀽  鈹?   鈹?LangGraph    鈹?   鈹?鎶ュ憡鐢熸垚 +   鈹?鈹?SII/BCI/CRI  鈹?   鈹?澶氳疆鎺ㄧ悊     鈹?   鈹?NCCN 妫€绱?   鈹?鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?   鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹攢鈹€鈹€鈹€鈹€鈹€鈹€鈹?   鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?                          鈹?        鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹尖攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?        鈻?                鈻?                鈻?鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹? 鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹? 鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?鈹?Patient VDB  鈹? 鈹?Semantic /   鈹? 鈹?Texture /    鈹?鈹?(ChromaDB)   鈹? 鈹?Morph / Phys 鈹? 鈹?GLCM DBs     鈹?鈹?7D 鏁板€?     鈹? 鈹?DBs          鈹? 鈹?             鈹?鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹? 鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹? 鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?                          鈹?                  鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹粹攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?                  鈻?               鈻?           鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹? 鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?           鈹?BM25 /      鈹? 鈹?LLM: OpenAI /    鈹?           鈹?Cross-Enc.  鈹? 鈹?Anthropic /      鈹?           鈹?Reranker    鈹? 鈹?Ollama           鈹?           鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹? 鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?```
+
+---
+
+## 5 缁村害澶氭ā鎬佺浉浼兼€?
+| 缁村害 | 榛樿鏉冮噸 | 琛ㄨ揪 |
+|------|---------|------|
+| vector锛堟暟鍊硷級| 0.6 | 鎬у埆 / 骞撮緞 / 鑲跨槫澶у皬 / 浣嶇疆 / CEA / CA19-9 |
+| semantic | 0.1 | 瓒呭０鎶ュ憡鏂囨湰宓屽叆 |
+| texture | 0.1 | GLCM 鐗瑰緛锛堝姣斿害 / 鐩稿叧鎬?/ 鑳介噺锛?|
+| morphology | 0.1 | 闀垮姣?/ 鍦嗗害 / 涓嶈鍒欏害 |
+| physical | 0.1 | 鍥炲０绫诲埆 / 鍥炲０宸紓 / 鍧囧€?|
+
+鏉冮噸鍦ㄦ煇涓淮搴︽暟鎹己澶辨椂浼氭寜姣斾緥鍔ㄦ€佷笂璋冦€?
+---
+
+## 鎺ㄧ悊娴佹按绾?
+1. **鏌ヨ鍚戦噺鍖?* 鈫?ChromaDB 鎷夊€欓€?2. **BM25 / Cross-Encoder 浜岀骇閲嶆帓**
+3. **MMR 澶氭牱鎬ц繃婊?* 鈫?Top-5 鍊欓€夌梾渚?4. **Contrastive CoT LLM 鎺ㄧ悊** 鈫?T/N 鍒嗘湡 + 缃俊搴?+ 鎺ㄧ悊璇佹嵁
+5. **鍙В閲婃€ч檮鍔?*锛歏4 杈圭晫鍒嗘瀽锛圫II / BCI / CRI锛? 鎶ュ憡 + NCCN 鎸囧崡妫€绱?
+---
+
+## 鎶€鏈爤
+
+**鍚庣**: Python 3.10+ 路 FastAPI 路 LangGraph 路 LangChain 路 ChromaDB
+**鍓嶇**: Next.js 16 路 React 19 路 TypeScript 路 Tailwind CSS v4
+**妫€绱?*: sentence-transformers 路 rank-bm25 路 cross-encoder
+**LLM**: OpenAI 路 Anthropic 路 Ollama锛堢粺涓€鎶借薄锛屼笁瀹跺彲鐑垏鎹級
+**鍥惧儚**: OpenCV 路 Pillow
+
+---
+
+## 浠撳簱缁撴瀯
+
+> 浠撳簱浠?`gastric-scan-next/` 浣滀负搴旂敤鍏ュ彛銆?
+```
+gastric-scan-next/    Next.js 16 鍓嶇锛堣瘖鏂潰鏉匡級
+scripts/              鏁版嵁澶勭悊涓庡彲瑙ｉ噴鐗瑰緛鎻愬彇
+docs/                 鐮旂┒绗旇涓庤璁℃枃妗?process_project.py    椤圭洰鍒濆鍖栨祦姘寸嚎
+api/                  鏃х増 FastAPI 瀛愭湇鍔★紙鍘熶粨搴撻樁娈典骇鐗╋級
 ```
 
-### 模块划分
-
-| 模块 | 职责 | 技术实现 |
-|------|------|----------|
-| **RAG Reasoning Engine** | 多轮检索推理与 TNM 分期 | `rag_reasoning.py` (LangGraph) |
-| **Multi-Modal Retrieval** | 5维度相似性计算 | `similarity_retrieval.py` |
-| **Vector Database** | ChromaDB 向量存储 | `vector_db.py` |
-| **LLM Integration** | OpenAI/Anthropic/Ollama 统一接口 | `llm_integration.py` |
-| **Explainable Analysis** | V4 边界分析算法 | `explainable_api.py` |
-| **Report Generation** | 诊断报告生成 | `report.py` |
-| **Rule-Based Filtering** | 病理文本 TNM 规则过滤 | `rule_based_filtering.py` |
-| **Medical Terminology** | 医学术语验证与标准化 | `medical_terminology_validator.py` |
-
-### 技术栈
-
-**后端**: Python 3.10+, FastAPI, LangGraph, ChromaDB, LangChain, OpenCV  
-**前端**: Next.js 16, React 19, TypeScript, Tailwind CSS v4, Recharts  
-**向量检索**: ChromaDB, sentence-transformers, rank-BM25  
-**LLM**: OpenAI (gemini-3.1-flash-lite), Anthropic (claude-3-opus), Ollama (deepseek-r1:8b)  
-**图像处理**: OpenCV, Pillow, matplotlib  
-
+> 鏃х殑 `api/` 鐩綍淇濈暀浣滀负鍘嗗彶蹇収锛涙帹鑽愰槄璇婚『搴忥細README 鈫?docs/ 鈫?鍓嶇 / 鍚庣鍏ュ彛銆?
 ---
 
-## 3. 目录结构说明
-
-```
-gastricTstaging/
-├── api/                          # Python FastAPI 后端
-│   ├── rag.py                    # RAG API 路由 (port 8002)
-│   ├── rag_reasoning.py          # 核心 RAG 推理引擎 (LangGraph)
-│   ├── explainable_api.py        # 可解释性分析 API (port 8001)
-│   ├── report.py                 # 报告生成 Agent API (port 8003)
-│   ├── embeddings.py             # 文本嵌入接口 (local/OpenAI/hashing)
-│   ├── vector_db.py              # ChromaDB 患者向量数据库
-│   ├── similarity_retrieval.py   # 多模态相似性检索器 (5维度)
-│   ├── secondary_retrieval.py    # 多样性感知二次检索 (MMR)
-│   ├── llm_integration.py         # LLM 统一接口 (OpenAI/Anthropic/Ollama)
-│   ├── reasoning_quality_evaluator.py  # LLM 推理质量评估
-│   ├── rule_based_filtering.py   # 病理文本 TNM 规则过滤
-│   ├── medical_terminology_validator.py  # 医学术语验证
-│   ├── pathology_features.py    # 病理结构化信号提取
-│   ├── tavily_service.py         # Tavily web搜索 (NCCN指南)
-│   ├── patient_id.py             # 患者ID提取工具
-│   ├── utils.py                  # 工具函数 (余弦距离等)
-│   ├── prompts/                  # 医学 LLM prompt 模板
-│   │   ├── medical_prompts.py
-│   │   └── medical_prompts_fixed.py
-│   ├── rerankers/                # 重排序模块
-│   │   └── cross_encoder.py     # Cross-Encoder 重排器
-│   └── requirements.txt           # Python 依赖
-│
-├── gastric-scan-next/            # Next.js 16 前端应用
-│   ├── app/                      # Next.js App Router
-│   ├── components/               # React 组件
-│   ├── lib/                      # 工具库
-│   ├── contexts/                 # React Context
-│   ├── data/                     # 静态临床数据
-│   ├── public/                   # 静态资源
-│   └── package.json
-│
-├── scripts/                      # 数据处理与评估脚本
-│   ├── explainable_features_v*.py  # 可解释特征提取 (V1-V4)
-│   ├── process_*.py              # 数据处理管道
-│   ├── evaluate_*.py             # 评估脚本
-│   └── tnm_*.py                  # TNM 分析脚本
-│
-└── docs/                         # 文档与研究笔记
-```
-
----
-
-## 4. 核心功能
-
-### 4.1 RAG 检索推理 (`rag_reasoning.py`)
-
-**功能点**:
-- 基于 LangGraph 的多轮推理流程
-- 5维度多模态相似性检索
-- 对比思维链（Contrastive CoT）prompt 策略
-- TNM 分期推荐输出
-
-**实现逻辑**:
-1. 查询向量化 → ChromaDB 相似患者检索
-2. BM25/Cross-Encoder 重排序
-3. MMR 多样性过滤 → Top-5 候选病例
-4. LLM 对比推理 → T/N/M 分期 + 置信度
-
-**入口**: `POST /rag/retrieve-similar-cases`
-
-### 4.2 多模态相似性检索 (`similarity_retrieval.py`)
-
-**功能点**:
-- 5维度加权相似性计算
-- 动态权重调整（数据缺失时）
-- ChromaDB 多集合并行查询
-
-**5维度权重**:
-
-| 维度 | 默认权重 | 特征 |
-|------|----------|------|
-| vector | 0.6 | 7D数值 (性别/年龄/肿瘤大小/位置/CEA/CA19-9) |
-| semantic | 0.1 | 超声报告文本嵌入 |
-| texture | 0.1 | GLCM特征 (对比度/相关性/能量等) |
-| morphology | 0.1 | 形状特征 (长宽比/圆度/不规则度) |
-| physical | 0.1 | 回声特征 (回声类别/差异/均值) |
-
-### 4.3 可解释性分析 (`explainable_api.py`)
-
-**功能点**:
-- V4 边界分析算法
-- SII (浆膜完整性指数)、BCI (边界连续性指数)、CRI (曲率风险指数) 计算
-- 傅里叶特征提取
-- 多尺度梯度分析
-
-**入口**: `POST /analyze`
-
-### 4.4 报告生成 (`report.py`)
-
-**功能点**:
-- RAG 结果整合
-- NCCN 指南检索 (Tavily)
-- LLM 治疗建议生成
-
-**入口**: `POST /agent/generate-report`
-
-### 4.5 规则过滤 (`rule_based_filtering.py`)
-
-**功能点**:
-- 病理文本 TNM 分期规则匹配
-- T0-T4 浸润深度识别
-- N0-N3 淋巴结转移识别
-
----
-
-## 5. 核心设计原则
-
-### 编码规范
-- **类型安全**: Pydantic 模型验证 API 请求/响应
-- **错误处理**: LLM 调用指数退避重试机制
-- **配置分离**: 环境变量管理 API keys 和模型参数
-
-### 架构思想
-- **模块化**: 各功能模块独立，可单独替换
-- **RAG 架构**: 检索 + 推理分离，便于评估优化
-- **多模态融合**: 5维度特征加权组合
-
-### 扩展性设计
-- **LLM Provider 抽象**: 支持 OpenAI/Anthropic/Ollama 快速切换
-- **Embedding 接口**: local/OpenAI/hashing 三种模式
-- **Vector DB 抽象**: ChromaDB 支持多集合管理
-
-### 健壮性考虑
-- **离线降级**: embedding 可切换为 hash 向量
-- **Cross-Encoder 降级**: 不可用时优雅回退
-- **空结果处理**: BM25 fallback 策略
-
----
-
-## 6. 执行流程
-
-### 启动流程
+## 鍚姩锛堝凡涓嶅啀缁存姢锛屼粎渚涘洖鐪嬶級
 
 ```bash
-# Python 后端
-$ python api/explainable_api.py    # port 8001
-$ python api/rag.py               # port 8002
-$ python api/report.py            # port 8003
+# 鍚庣锛堜换閫夊叾涓€鎴栧叏閮級
+python api/rag.py             # port 8002
+python api/explainable_api.py # port 8001
+python api/report.py          # port 8003
 
-# 前端
-$ cd gastric-scan-next && npm install && npm run dev
-# 访问 http://localhost:3000
+# 鍓嶇
+cd gastric-scan-next
+npm install
+npm run dev
+# 鎵撳紑 http://localhost:3000
 ```
 
-### 诊断推理流程
-
-```
-1. 用户选择患者 → 前端请求 RAG API
-2. rag_reasoning.py:
-   a. vectorize_query() → 查询向量
-   b. MultiModalSimilarityRetriever.search() → 候选病例
-   c. _rerank_with_bm25() / _rerank_with_cross_encoder() → 重排
-   d. _ensure_diversity() (MMR) → Top-5
-   e. _multi_round_reasoning() → LLM 推理
-3. 返回 RAGReport (分期+置信度+推理过程)
-```
-
+渚濊禆锛歚api/requirements.txt`銆乣gastric-scan-next/package.json`銆?
 ---
 
-## 7. 关键技术点与亮点
+## 鈿狅笍 澹版槑
 
-1. **多模态 RAG 检索**: 5维度相似性融合检索
-2. **Contrastive CoT**: T1/T3 锚病例对比推理策略
-3. **V4 边界分析算法**: SII/BCI/CRI 多尺度特征
-4. **多样性感知检索**: MMR 防止 echo chamber
-5. **规则 + LLM 混合**: 规则过滤 + 语义推理结合
-6. **多 Provider 支持**: OpenAI/Anthropic/Ollama 统一抽象
-
----
-
-## 8. 适用人群与使用方式
-
-### 适用人群
-- 胃癌影像学研究人员
-- 深度学习/医学影像算法工程师
-- 临床医生（科研辅助）
-
-### 使用方式
-
-```bash
-# 1. 安装依赖
-pip install -r api/requirements.txt
-cd gastric-scan-next && npm install
-
-# 2. 启动后端
-python api/rag.py  # port 8002
-
-# 3. 启动前端
-cd gastric-scan-next && npm run dev
-
-# 4. 访问 http://localhost:3000 进行交互
-```
-
----
-
-**注意**: 本系统为科研用途，不应用于临床诊断决策。所有诊断结果仅供参考，最终诊断需由专业医生确认。
+鏈」鐩负**绉戠爺鐢ㄥ師鍨?*锛屼笉搴旂敤浜庝复搴婅瘖鏂喅绛栥€?鎵€鏈夋暟鎹负鑴辨晱鍚庣殑鍥為【鎬х梾渚嬶紝鏈€缁堣瘖鏂』鐢变笓涓氬尰鐢熺‘璁ゃ€?
